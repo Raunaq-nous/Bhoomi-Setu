@@ -6,6 +6,13 @@ Bhoomi Setu is a synthetic-first land-survey readiness assistant. It turns fragm
 
 > **Independent prototype · Synthetic demo data only · Not legal advice or a government portal**
 
+## The front end: Crosscheck
+
+`studio/` is a new, plain-files interface called Crosscheck: two see-through sheets that turn violet where they agree.
+Run `python3 -m http.server` in this folder and open `studio/`. `node studio/check.mjs` tests its rules, sizes and seal,
+and there is a short film in `studio/film/film.mp4`. Its two cases, an orchard and a shop, are invented. The Next.js app
+below is unchanged. The screens before this change are on the `classic-ui` branch.
+
 ## Provenance
 
 Bhoomi Setu extends Bhoomi Setu (github.com/Haus-Nous/bhoomi-check), an

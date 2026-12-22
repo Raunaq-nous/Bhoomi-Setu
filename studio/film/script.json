@@ -1,0 +1,9 @@
+{"voice":{"bf_emma":0.55,"am_michael":0.45},"speed":0.97,"scenes":[
+{"id":"drawer","lead":0.8,"tail":0.5,"lines":[["Elena's grandmother left her an orchard, and a paper from nineteen sixty-eight.",0.96],["Four thousand, six hundred and eighty square metres.",0.95]]},
+{"id":"town","lead":0.3,"tail":0.9,"lines":[["The town has a paper too. It says four thousand and thirty.",0.94]]},
+{"id":"title","lead":0.4,"tail":0.7,"lines":[["This is Crosscheck.",0.9]]},
+{"id":"over","lead":0.3,"tail":1.0,"lines":[["Lay one on top of the other.",0.94,0.7],["The name, the plot, the village. All the same.",0.94,0.4],["Except this strip.",0.91]]},
+{"id":"trees","lead":0.4,"tail":0.8,"lines":[["So look from above. In twenty fifteen, plum trees, right up to the road.",0.94,0.5],["Today, a path.",0.9]]},
+{"id":"wrote","lead":0.3,"tail":0.8,"lines":[["Nobody made a mistake. The town built a path, and nobody told Elena.",0.93]]},
+{"id":"ask","lead":0.4,"tail":1.0,"lines":[["Now she doesn't need to argue. She has one question to ask.",0.94]]},
+{"id":"end","lead":0.5,"tail":2.4,"lines":[["Crosscheck. See where they disagree.",0.91]]}]}
