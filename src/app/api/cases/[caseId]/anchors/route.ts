@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { anchorService, VerificationResultNotFoundError } from "@/server/anchor-service";
+import { verificationService } from "@/server/verification-service";
 
 export const runtime = "nodejs";
 
@@ -27,6 +28,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cas
   }
 
   try {
+    // A case shows its comparison before anything has stored it. Store it now, so there is something to anchor.
+    if (!(await verificationService.list(caseId)).length) await verificationService.run(caseId);
     const anchor = await anchorService.anchorVerificationResult(
       caseId,
       body.data.resultId,

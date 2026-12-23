@@ -103,11 +103,11 @@ export function FoldedSurveyMap({
     : "Open map";
 
   return (
-    <div id="evidence" className="panel" style={{ marginTop: 14 }}>
+    <div id="evidence" className="panel">
       <div className="ev-head">
         <div>
           <h2>{r.e_h}</h2>
-          <p className="t-sub" style={{ margin: "4px 0 0" }}>
+          <p className="t-sub">
             {r.e_sub}
           </p>
         </div>
@@ -156,7 +156,7 @@ export function FoldedSurveyMap({
             <svg className="cv-rose" viewBox="0 0 40 40" aria-hidden="true">
               <circle cx="20" cy="20" r="17" fill="none" stroke="#5A4632" strokeWidth="1" />
               <path d="M20 4 L24 20 L20 36 L16 20 Z" fill="#5A4632" />
-              <path d="M20 4 L24 20 L16 20 Z" fill="#B5532E" />
+              <path d="M20 4 L24 20 L16 20 Z" fill="#c4206f" />
               <text x="20" y="3.5" fontSize="5" textAnchor="middle" fill="#5A4632" fontFamily="Georgia,serif">
                 N
               </text>

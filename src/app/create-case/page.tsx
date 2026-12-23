@@ -91,26 +91,24 @@ export default function CreateCase() {
   }
 
   return (
-    <main id="main" className="narrow" style={{ maxWidth: 640, margin: "40px auto", padding: "0 20px" }}>
-      <header className="page-intro" style={{ marginBottom: 24 }}>
+    <main id="main" className="narrow">
+      <header className="page-intro">
         <p className="eyebrow">{c.step}</p>
-        <h1 style={{ fontSize: 28, margin: "8px 0" }}>{c.title}</h1>
-        <p style={{ color: "var(--ink-2)", fontSize: 15 }}>{c.intro}</p>
-        <div style={{ display: "flex", gap: 12, marginTop: 14, flexWrap: "wrap", alignItems: "center" }}>
+        <h1>{c.title}</h1>
+        <p className="lead">{c.intro}</p>
+        <div className="actions">
           <button
             type="button"
             onClick={handleFillDemo}
             className="chip"
-            style={{ cursor: "pointer", background: "var(--paper-2)", border: "1px solid var(--line)" }}
           >
-            ⚡ {isHi ? "डेमो जानकारी भरें (1-क्लिक)" : "Fill sample demo values (1-click)"}
+            {isHi ? "डेमो जानकारी भरें (1-क्लिक)" : "Fill sample demo values (1-click)"}
           </button>
           <Link
             href="/cases/demo-family-001"
             className="chip"
-            style={{ textDecoration: "none", color: "inherit", background: "var(--paper-2)", border: "1px solid var(--line)" }}
           >
-            📁 {isHi ? "या पहले से बना डेमो केस 001 खोलें" : "Or open preloaded Demo Case 001"} →
+            {isHi ? "या पहले से बना डेमो केस 001 खोलें" : "Or open preloaded Demo Case 001"} →
           </Link>
         </div>
       </header>
@@ -193,13 +191,13 @@ export default function CreateCase() {
         </fieldset>
 
         {error && (
-          <p id="create-case-error" className="form-error" role="alert" style={{ color: "var(--bad)", marginTop: 12 }}>
+          <p id="create-case-error" className="form-error" role="alert">
             {error}
           </p>
         )}
 
         <div style={{ display: "flex", gap: 12, marginTop: 18, alignItems: "center" }}>
-          <button className="cta" type="submit" disabled={pending} style={{ border: "none", cursor: "pointer" }}>
+          <button className="cta" type="submit" disabled={pending}>
             {pending ? c.creating : c.submit}
           </button>
         </div>

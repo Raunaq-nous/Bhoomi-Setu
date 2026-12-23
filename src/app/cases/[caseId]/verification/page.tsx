@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CasePage } from "@/components/case-page";
-import { CaseHeader, CaseNavigation } from "@/components/shell";
+import { CaseHeader } from "@/components/shell";
 import { EmptyState, VerificationDiscrepancyCard, VerificationIssue, VerificationSummary } from "@/components/domain";
 import { useTranslation } from "@/components/locale-context";
 import { useLocale } from "@/components/locale-context";
@@ -67,7 +67,6 @@ function VerificationContent({ detail, caseId }: { detail: CaseDetail; caseId: s
 
   return (
     <main id="main" className="case-layout">
-      <CaseNavigation caseId={caseId} />
       <div className="case-content">
         <CaseHeader title={c.pageTitle} subtitle={c.pageSubtitle} />
 
