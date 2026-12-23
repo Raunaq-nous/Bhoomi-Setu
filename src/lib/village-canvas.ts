@@ -2957,7 +2957,7 @@ export function getVillageSimulationEngine(): VillageSimulationEngine {
     poly(SV);
     m.save();
     m.clip();
-    m.strokeStyle = "rgba(46,107,58,.35)";
+    m.strokeStyle = "rgba(196,32,111,.28)";
     m.lineWidth = 0.8;
     for (let d = -800; d < 1600; d += 6) {
       m.beginPath();
@@ -2968,18 +2968,18 @@ export function getVillageSimulationEngine(): VillageSimulationEngine {
     m.restore();
     poly(HIST);
     m.setLineDash([9, 6]);
-    m.strokeStyle = "#B23A2A";
+    m.strokeStyle = "#0b7f8c";
     m.lineWidth = 2.4;
     m.stroke();
     m.setLineDash([]);
     poly(SV);
-    m.strokeStyle = "#2E6B3A";
+    m.strokeStyle = "#c4206f";
     m.lineWidth = 2.6;
     m.stroke();
     poly(MP);
     m.setLineDash([1.5, 4]);
     m.lineCap = "round";
-    m.strokeStyle = "#2F4E8C";
+    m.strokeStyle = "#241a3a";
     m.lineWidth = 2;
     m.stroke();
     m.setLineDash([]);
@@ -3050,9 +3050,9 @@ export function getVillageSimulationEngine(): VillageSimulationEngine {
     m.fillText("Boundaries of DEMO-456", 86, MH - 172);
 
     [
-      ["#B23A2A", [9, 6], "Historical record, 1.20 ac"],
-      ["#2E6B3A", [], "Survey, 1.02 ac"],
-      ["#2F4E8C", [1.5, 4], "Mapped geometry, 1.0243 ac"],
+      ["#0b7f8c", [9, 6], "Historical record, 1.20 ac"],
+      ["#c4206f", [], "Survey, 1.02 ac"],
+      ["#241a3a", [1.5, 4], "Mapped geometry, 1.0243 ac"],
     ].forEach(function (l, i) {
       const y3 = MH - 150 + i * 22;
       m.setLineDash(l[1] as number[]);

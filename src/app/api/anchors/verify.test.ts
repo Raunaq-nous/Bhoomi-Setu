@@ -22,6 +22,21 @@ describe("Anchor & Verifier API Routes", () => {
     resetDatabaseForTests();
   });
 
+  it("anchors a result the case shows before any check has been run and stored", async () => {
+    setDatabaseForTests(new LocalSqliteAdapter(":memory:"));
+    await new CaseApplicationService().getCaseDetail("demo-family-001");
+    expect(await verificationService.list("demo-family-001")).toHaveLength(0);
+    const response = await postAnchor(
+      new Request("http://localhost/api/cases/demo-family-001/anchors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resultId: "demo-family-001-area-consistency" }),
+      }),
+      caseParams("demo-family-001")
+    );
+    expect(response.status).toBe(201);
+  });
+
   it("creates an anchor and lists anchors for a case", async () => {
     const postReq = new Request("http://localhost/api/cases/demo-family-001/anchors", {
       method: "POST",

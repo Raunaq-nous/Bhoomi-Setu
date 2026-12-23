@@ -57,7 +57,7 @@ export function ParcelMap({ geometry, label, loadingLabel, unavailableLabel, bac
         const maplibregl = await import("maplibre-gl");
         if (!container.current || disposed) return;
         const bounds = parcelBounds(geometry);
-        const mapColor = getComputedStyle(document.documentElement).getPropertyValue("--green").trim();
+        const mapColor = getComputedStyle(document.documentElement).getPropertyValue("--map-plot").trim();
         const instance = new maplibregl.Map({ container: container.current, style: createPublicBasemapStyle(geometry, mapColor), center: bounds[0], zoom: 16 });
         map = instance;
         instance.addControl(new maplibregl.NavigationControl(), "top-right");

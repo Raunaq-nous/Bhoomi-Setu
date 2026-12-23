@@ -11,7 +11,8 @@ Bhoomi Setu is a synthetic-first land-survey readiness assistant. It turns fragm
 `studio/` is a new, plain-files interface called Crosscheck: two see-through sheets that turn violet where they agree.
 Run `python3 -m http.server` in this folder and open `studio/`. `node studio/check.mjs` tests its rules, sizes and seal,
 and there is a short film in `studio/film/film.mp4`. Its two cases, an orchard and a shop, are invented. The Next.js app
-below is unchanged. The screens before this change are on the `classic-ui` branch.
+below now has the same look: teal for the older record, pink for the newer one, violet where they agree, with a light and
+a dark theme, and one menu that asks the case's four questions in order. The screens before this change are on the `classic-ui` branch.
 
 ## Provenance
 
