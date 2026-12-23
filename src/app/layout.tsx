@@ -1,12 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans_Devanagari } from "next/font/google";
-import localFont from "next/font/local";
+import { Outfit, Noto_Sans_Devanagari, Fraunces, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import "./redesign.css";
+import "./verification.css";
+import "./guidance.css";
+import "./locale.css";
+import "./earth-observation.css";
 import { CaseProvider } from "@/components/case-context";
 import { LocaleProvider } from "@/components/locale-context";
 import { AppShell } from "@/components/shell";
 
-const geist = localFont({ src: "./fonts/Geist-Variable.woff2", weight: "100 900", variable: "--font-geist", display: "swap" });
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
+  variable: "--font-outfit",
+  display: "swap",
+});
 
 const notoSansDevanagari = Noto_Sans_Devanagari({
   subsets: ["devanagari"],
@@ -15,8 +24,19 @@ const notoSansDevanagari = Noto_Sans_Devanagari({
   display: "swap",
 });
 
-/** Sets the colour theme before the first paint, so the page never flashes the wrong one. */
-const themeScript = `try{var t=localStorage.getItem("bs-theme");document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}`;
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-fraunces",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: { default: "BhoomiSetu — Understand your land record", template: "%s | BhoomiSetu" },
@@ -28,9 +48,11 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" className={`${geist.variable} ${notoSansDevanagari.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${outfit.variable} ${notoSansDevanagari.variable} ${fraunces.variable} ${jetbrainsMono.variable}`}
+    >
       <body>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <LocaleProvider>
           <CaseProvider>
             <AppShell>{children}</AppShell>

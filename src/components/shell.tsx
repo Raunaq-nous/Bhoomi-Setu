@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import React, { useRef } from "react";
 import { useLocale, useTranslation } from "@/components/locale-context";
 import { redesignI18n } from "@/lib/i18n";
-import { shellI18n, type CaseQuestionKey } from "@/lib/shell-i18n";
+import { VillageBackground } from "@/components/village-background";
+import React from "react";
 
 const defaultCaseId = "demo-family-001";
-export const THEME_STORAGE_KEY = "bs-theme";
 
 type CaseNavigationKey =
   | "dashboard"
@@ -42,42 +41,96 @@ export const caseNavigationSections = (
   ],
 });
 
-/** The four questions a case answers, in the order a person would ask them. */
-const questionGroups: CaseNavigationKey[][] = [
-  ["dashboard", "timeline"],
-  ["documents", "survey", "official", "family"],
-  ["verification", "parcel", "earth"],
-  ["action"],
-];
+export function RailNavigation() {
+  const pathname = usePathname();
+  const { locale, setLocale } = useLocale();
+  const isHome = pathname === "/";
+  const isCase = pathname?.startsWith("/cases");
+  const isCaseDashboard = pathname === `/cases/${defaultCaseId}`;
 
-/** Two see-through sheets, laid so that they overlap. */
-function Mark() {
-  return (
-    <svg className="mark" viewBox="0 0 32 28" aria-hidden="true">
-      <path className="mark-a" d="M2 8 L18 3 L21 20 L6 24 Z" />
-      <path className="mark-b" d="M11 6 L28 5 L30 22 L13 25 Z" />
-      <path className="mark-v" d="M11.4 6 L18.4 5.6 L21 20 L12.7 22.2 Z" />
-    </svg>
-  );
-}
-
-function ThemeToggle() {
-  const { locale } = useLocale();
-  const toggle = () => {
-    const root = document.documentElement;
-    const next = root.dataset.theme === "dark" ? "light" : "dark";
-    root.dataset.theme = next;
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {}
+  const toggleLocale = () => {
+    setLocale(locale === "en" ? "hi" : "en");
   };
+
   return (
-    <button type="button" className="chip icon" id="theme" onClick={toggle} aria-label={shellI18n[locale].theme}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-        <path d="M12 3.8a8.2 8.2 0 0 1 0 16.4Z" fill="currentColor" />
-      </svg>
-    </button>
+    <nav className="rail" aria-label="Main">
+      <Link className="logo" href="/" aria-label="BhoomiSetu home">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path
+            d="M3 14 L7 5 L13 6.5 L17 14 Z"
+            fill="none"
+            stroke="var(--lime)"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </Link>
+      <Link href="/" className={isHome ? "cur" : ""} aria-label="Home">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="currentColor" />
+        </svg>
+      </Link>
+      <Link
+        href={`/cases/${defaultCaseId}`}
+        className={isCaseDashboard ? "cur" : ""}
+        aria-label="My case"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"
+            fill="currentColor"
+          />
+        </svg>
+      </Link>
+      <Link
+        href={`/cases/${defaultCaseId}#differences`}
+        className={pathname?.includes("/verification") ? "cur" : ""}
+        aria-label="Differences"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M5 4h14v16H5z M8 9h8 M8 13h8 M8 17h5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          />
+        </svg>
+      </Link>
+      <Link
+        href={`/cases/${defaultCaseId}#evidence`}
+        className={pathname?.includes("/parcel") || pathname?.includes("/earth") ? "cur" : ""}
+        aria-label="Evidence"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          />
+        </svg>
+      </Link>
+      <Link
+        href={`/cases/${defaultCaseId}#documents`}
+        className={pathname?.includes("/documents") ? "cur" : ""}
+        aria-label="Documents"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 6h7l2 2h9v11H3z" fill="currentColor" />
+        </svg>
+      </Link>
+      <span className="grow" />
+      <button
+        type="button"
+        className="ri hide-m"
+        id="langR"
+        aria-label="Switch language"
+        style={{ fontSize: 12, fontWeight: 500 }}
+        onClick={toggleLocale}
+      >
+        {locale === "hi" ? "En" : "हि"}
+      </button>
+    </nav>
   );
 }
 
@@ -87,99 +140,107 @@ export function TopBar() {
   const r = redesignI18n[locale] || redesignI18n.en;
   const isHome = pathname === "/";
 
+  const toggleLocale = () => {
+    setLocale(locale === "en" ? "hi" : "en");
+  };
+
   return (
-    <header className="bar">
-      <Link className="brand" href="/" aria-label="BhoomiSetu home">
-        <Mark />
-        <span>BhoomiSetu</span>
+    <div className="bar">
+      <Link className="bar-logo" href="/" aria-label="BhoomiSetu home">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path
+            d="M3 14 L7 5 L13 6.5 L17 14 Z"
+            fill="none"
+            stroke="var(--lime)"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+        </svg>
       </Link>
       {!isHome && (
-        <Link className="chip icon" href="/" id="back" aria-label={r.back}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M19 12H5m6-6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <Link className="chip" href="/" id="back">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M19 12H5m6-6l-6 6 6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
           </svg>
           <span className="back-t">{r.back}</span>
         </Link>
       )}
-      <p className="notice">{r.notice}</p>
-      <button type="button" className="chip" id="lang" onClick={() => setLocale(locale === "en" ? "hi" : "en")}>
+      <span className="notice">{r.notice}</span>
+      <button type="button" className="chip" id="lang" onClick={toggleLocale}>
         {locale === "hi" ? "English" : "हिंदी"}
       </button>
-      <ThemeToggle />
-      <Link className="cta bar-cta" href={`/cases/${defaultCaseId}`}>
+      <Link className="cta lime bar-cta" href={`/cases/${defaultCaseId}`}>
         {r.nav_check}
       </Link>
-    </header>
+    </div>
   );
 }
 
-function CaseNavigationLinks({ caseId, pathname }: { caseId: string; pathname: string }) {
-  const c = useTranslation();
-  const { locale } = useLocale();
-  const s = shellI18n[locale];
-  const sections = caseNavigationSections(caseId);
-  const links = new Map([...sections.primary, ...sections.context].map((link) => [link.key, link.href]));
-  const packetHref = `/cases/${caseId}/review-packet`;
-  const item = (href: string, label: string) => (
-    <Link key={href} href={href} className={pathname === href ? "active" : ""} aria-current={pathname === href ? "page" : undefined}>
-      {label}
-    </Link>
-  );
+export function SiteHeader() {
+  return null;
+}
+
+function CaseNavigationLinks({
+  links,
+  pathname,
+  c,
+}: {
+  links: CaseNavigationLink[];
+  pathname: string;
+  c: ReturnType<typeof useTranslation>;
+}) {
   return (
-    <ol className="steps">
-      {questionGroups.map((keys, index) => {
-        const here = keys.some((key) => links.get(key) === pathname) || (index === 3 && pathname === packetHref);
-        return (
-          <li key={keys[0]} className={here ? "here" : ""}>
-            <p>
-              <i aria-hidden="true">{index + 1}</i>
-              {s.groups[index]}
-            </p>
-            <div>
-              {keys.map((key) => item(links.get(key)!, c.nav[key]))}
-              {index === 3 && item(packetHref, s.packet)}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      {links.map(({ key, href }) => (
+        <Link
+          key={key}
+          className={`chip ${pathname === href ? "active" : ""}`}
+          style={{
+            background: pathname === href ? "var(--lime)" : "var(--tile)",
+            color: pathname === href ? "var(--lime-ink)" : "var(--ink)",
+            fontWeight: pathname === href ? 500 : 400,
+          }}
+          href={href}
+          aria-current={pathname === href ? "page" : undefined}
+        >
+          {c.nav[key]}
+        </Link>
+      ))}
+    </>
   );
 }
 
-/** The case menu: down the left on a wide screen, folded into one button on a phone. */
 export function CaseNavigation({ caseId }: { caseId: string }) {
   const pathname = usePathname();
   const c = useTranslation();
-  const { locale } = useLocale();
-  const s = shellI18n[locale];
-  const menu = useRef<HTMLDetailsElement>(null);
-
-  // The open menu pushes the page down, so close it and start the next page from its top.
-  const leaveMenu = (event: React.MouseEvent) => {
-    if (!(event.target as HTMLElement).closest("a")) return;
-    if (menu.current) menu.current.open = false;
-    window.scrollTo({ top: 0, behavior: "instant" });
-  };
-
-  const all = [...caseNavigationSections(caseId).primary, ...caseNavigationSections(caseId).context];
-  const current = all.find((link) => link.href === pathname);
-
+  const sections = caseNavigationSections(caseId);
   return (
-    <>
-      <nav className="case-nav" aria-label={c.labels.caseNav}>
-        <CaseNavigationLinks caseId={caseId} pathname={pathname} />
-      </nav>
-      <details className="case-menu" ref={menu}>
-        <summary>
-          <span>{current ? c.nav[current.key] : s.packet}</span>
-          <b>{s.menu}</b>
-        </summary>
-        <nav aria-label={c.labels.caseNav} onClick={leaveMenu}>
-          <CaseNavigationLinks caseId={caseId} pathname={pathname} />
-        </nav>
-      </details>
-    </>
+    <nav
+      className="case-sub-nav"
+      aria-label={c.labels.caseNav}
+      style={{
+        display: "flex",
+        gap: 6,
+        flexWrap: "wrap",
+        marginBottom: 16,
+        padding: "8px 12px",
+        background: "var(--tile-a)",
+        borderRadius: "var(--r)",
+      }}
+    >
+      <CaseNavigationLinks links={sections.primary} pathname={pathname} c={c} />
+      <CaseNavigationLinks links={sections.context} pathname={pathname} c={c} />
+    </nav>
   );
+}
+
+export function Notice() {
+  return null;
 }
 
 export function SiteFooter() {
@@ -188,17 +249,14 @@ export function SiteFooter() {
   return <footer className="bhoomi-footer">{r.foot}</footer>;
 }
 
-/** The page asks its question first; the page's own name and note sit just under it. */
 export function CaseHeader({ title, subtitle }: { title: string; subtitle: string }) {
-  const { locale } = useLocale();
-  const segment = usePathname().split("/")[3] ?? "";
-  const question = shellI18n[locale].questions[segment as CaseQuestionKey];
   return (
-    <header className="case-header">
-      <h1>{question ?? title}</h1>
-      <p>
-        {question && <strong>{title}</strong>}
-        <span>{subtitle}</span>
+    <header className="case-header" style={{ marginBottom: 14 }}>
+      <h1 className="display-h1" style={{ fontSize: "clamp(28px, 4vw, 44px)", margin: 0 }}>
+        {title}
+      </h1>
+      <p className="t-sub" style={{ margin: "4px 0 0", fontSize: 13 }}>
+        {subtitle}
       </p>
     </header>
   );
@@ -206,20 +264,21 @@ export function CaseHeader({ title, subtitle }: { title: string; subtitle: strin
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { locale } = useLocale();
-  const c = useTranslation();
   const r = redesignI18n[locale] || redesignI18n.en;
-  const caseId = usePathname().match(/^\/cases\/([^/]+)/)?.[1];
 
   return (
-    <div className="app">
-      <a className="skip" href="#main">{c.labels.skip}</a>
-      <TopBar />
-      <p className="notice notice-m">{r.notice}</p>
-      <div className={caseId ? "with-nav" : "no-nav"}>
-        {caseId && <CaseNavigation caseId={decodeURIComponent(caseId)} />}
-        <div className="page">{children}</div>
+    <>
+      <VillageBackground />
+      <div className="app">
+        <div className="hero-fade" aria-hidden="true" />
+        <RailNavigation />
+        <main className="bhoomi-main">
+          <TopBar />
+          <p className="notice notice-m">{r.notice}</p>
+          {children}
+          <SiteFooter />
+        </main>
       </div>
-      <SiteFooter />
-    </div>
+    </>
   );
 }

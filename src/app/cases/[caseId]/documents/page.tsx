@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CasePage } from "@/components/case-page";
 import { useCaseActions } from "@/components/case-context";
-import { CaseHeader } from "@/components/shell";
+import { CaseHeader, CaseNavigation } from "@/components/shell";
 import { DocumentCard, EmptyState } from "@/components/domain";
 import { OfficialRecordContext } from "@/components/official-record-context";
 import { TraceabilityDetails } from "@/components/traceability-details";
@@ -64,7 +64,7 @@ function DocumentsContent({ detail, caseId }: { detail: CaseDetail; caseId: stri
   };
 
   const item = detail.documents.find((document) => document.id === selected);
-  return <main id="main" className="case-layout"><div className="case-content"><CaseHeader title={c.documents.header} subtitle={c.documents.subtitle} />
+  return <main id="main" className="case-layout"><CaseNavigation caseId={caseId} /><div className="case-content"><CaseHeader title={c.documents.header} subtitle={c.documents.subtitle} />
     <section className="evidence-overview" aria-labelledby="core-evidence-title"><p className="eyebrow">{experience.documents.evidence}</p><h2 id="core-evidence-title">{experience.documents.core}</h2><p className="micro">{experience.documents.coreDetail}</p><aside className="evidence-safety"><strong>{experience.documents.safety}</strong></aside>{evidence.core.length ? <div className="document-list">{evidence.core.map((document) => <DocumentWorkflow key={document.id} document={document} selected={selected === document.id} onInspect={() => inspect(document.id)} />)}</div> : <EmptyState title={c.documents.noDocuments} detail={c.documents.noDocumentsDetail} />}<Link className="compact-action" href={`/cases/${caseId}/verification`}>{experience.documents.reviewVerification} <span aria-hidden>→</span></Link></section>
     <OfficialRecordContext caseId={caseId} variant="documents" />
     {evidence.supporting.length > 0 && <details className="supporting-evidence"><summary>{experience.documents.supporting} ({evidence.supporting.length})</summary><p className="micro">{experience.documents.supportingDetail}</p><div className="document-list">{evidence.supporting.map((document) => <DocumentWorkflow key={document.id} document={document} selected={selected === document.id} onInspect={() => inspect(document.id)} />)}</div></details>}

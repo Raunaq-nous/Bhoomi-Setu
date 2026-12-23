@@ -52,14 +52,14 @@ export function CaseMapTile({ onGoDiff }: { onGoDiff?: () => void }) {
           viewBox="0 0 600 560"
           preserveAspectRatio="xMidYMid slice"
           role="img"
-          aria-label="Painted view of a village around the parcel: fields, a lake with a small boat, a pond with a ghat and shrine, and egrets flying across. The historical boundary, shaded teal, extends beyond the survey boundary."
+          aria-label="Painted view of a village around the parcel: fields, a lake with a small boat, a pond with a ghat and shrine, and egrets flying across. The historical boundary, shaded red, extends beyond the survey boundary."
         >
           <path
             data-layer="hist"
             className={layers.hist ? "" : "off"}
             d="M168 150 L408 110 L476 300 L458 418 L232 452 L150 300 Z M196 180 L390 148 L446 300 L430 396 L246 422 L180 300 Z"
-            fill="#12a3b3"
-            fillOpacity=".5"
+            fill="#E5483B"
+            fillOpacity=".26"
             fillRule="evenodd"
           />
           <path
@@ -76,8 +76,8 @@ export function CaseMapTile({ onGoDiff }: { onGoDiff?: () => void }) {
             data-layer="surv"
             className={layers.surv ? "" : "off"}
             d="M196 180 L390 148 L446 300 L430 396 L246 422 L180 300 Z"
-            fill="#ee4b9f"
-            fillOpacity=".3"
+            fill="#C9F31D"
+            fillOpacity=".12"
             stroke="#fff"
             strokeWidth="2.2"
           />
@@ -99,7 +99,7 @@ export function CaseMapTile({ onGoDiff }: { onGoDiff?: () => void }) {
             stroke="rgba(20,30,15,.45)"
             strokeWidth="3"
             style={{ paintOrder: "stroke" }}
-            fontFamily="var(--font-geist),system-ui,sans-serif"
+            fontFamily="Outfit,system-ui,sans-serif"
             fontSize="14"
             fontWeight="500"
           >
@@ -122,7 +122,7 @@ export function CaseMapTile({ onGoDiff }: { onGoDiff?: () => void }) {
           aria-pressed={layers.surv}
           onClick={() => toggleLayer("surv")}
         >
-          <i style={{ color: "var(--surv)" }} />
+          <i style={{ color: "#7DC242" }} />
           <span>{r.lg_surv}</span>
         </button>
         <button
@@ -164,8 +164,8 @@ export function CaseMapTile({ onGoDiff }: { onGoDiff?: () => void }) {
               <span className="t-sub">{r.fl_s}</span>
               <div className="spark" aria-hidden="true">
                 <span style={{ height: "100%", background: "var(--hist)" }} />
-                <span style={{ height: "85%", background: "var(--surv)" }} />
-                <span style={{ height: "85.4%", background: "var(--ink-3)" }} />
+                <span style={{ height: "85%", background: "#7DC242" }} />
+                <span style={{ height: "85.4%", background: "#fff" }} />
               </div>
             </span>
             <b>0.18 ac</b>
