@@ -5,7 +5,6 @@ import Link from "next/link";
 import { CasePage } from "@/components/case-page";
 import { useLocale } from "@/components/locale-context";
 import { redesignI18n } from "@/lib/i18n";
-import { shellI18n } from "@/lib/shell-i18n";
 import { CaseMapTile } from "@/components/case-map-tile";
 import { FoldedSurveyMap } from "@/components/folded-survey-map";
 import { useRouter } from "next/navigation";
@@ -125,7 +124,7 @@ function CaseDashboardContent({
     : "Ready to choose a next step";
 
   return (
-    <section id="main" className="dash">
+    <section id="v-case" className="view on">
       {/* Toast Notification */}
       <div className={`toast ${toastMsg ? "show" : ""}`} role="status" aria-live="polite">
         {toastMsg}
@@ -133,23 +132,19 @@ function CaseDashboardContent({
 
       <div className="grid" id="overview">
         {/* Case Title and Location */}
-        <div className="c12 dash-head">
-          <p className="ask">{shellI18n[locale].where}</p>
+        <div
+          className="tile c5 plain"
+          style={{ display: "flex", flexDirection: "column", justifyContent: "flex-end" }}
+        >
           <h1>{detail.case.nickname || "Demo Case 001"}</h1>
-          <p className="place">
-            <span>{detail.case.location.village || "Example Mauza A"}</span>
-            <span>Khata {parcel?.khata || "DEMO-128"}</span>
-            <span>Khesra {parcel?.khesra || "DEMO-456"}</span>
+          <p className="t-sub" style={{ margin: "10px 0 0", fontSize: 13 }}>
+            {detail.case.location.village || "Example Mauza A"} &nbsp;&nbsp; Khata{" "}
+            {parcel?.khata || "DEMO-128"} &nbsp;&nbsp; Khesra {parcel?.khesra || "DEMO-456"}
           </p>
-          <nav className="jump" aria-label={shellI18n[locale].menu}>
-            <a href="#differences">{r.d_h}</a>
-            <a href="#evidence">{r.e_h}</a>
-            <a href="#documents">{r.doc_h}</a>
-          </nav>
         </div>
 
         {/* Area Gap Bar */}
-        <div className="tile c6">
+        <div className="tile c3">
           <div className="t-h" style={{ justifyContent: "space-between" }}>
             <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -165,7 +160,7 @@ function CaseDashboardContent({
             <span className="t-sub">{r.ac_s}</span>
           </div>
           <div className="big" style={{ marginTop: 10 }}>
-            15<small>%</small>
+            15<span style={{ fontSize: 18 }}>%</span>
           </div>
           <div className="gbar" aria-label="15% on a 0 to 30% scale, threshold 5%">
             <span className="thr" style={{ left: "16.6%" }} />
@@ -180,8 +175,8 @@ function CaseDashboardContent({
         </div>
 
         {/* Khatiyan Thumb */}
-        <div className="tile c3 paper-tile">
-          <div className="t-h">
+        <div className="tile c2" style={{ padding: 12 }}>
+          <div className="t-h" style={{ fontSize: 13 }}>
             Khatiyan
           </div>
           <div className="thumb" />
@@ -192,8 +187,8 @@ function CaseDashboardContent({
         </div>
 
         {/* Jamabandi Thumb */}
-        <div className="tile c3 paper-tile">
-          <div className="t-h">
+        <div className="tile c2" style={{ padding: 12 }}>
+          <div className="t-h" style={{ fontSize: 13 }}>
             Jamabandi
           </div>
           <div className="thumb j" />
@@ -205,13 +200,25 @@ function CaseDashboardContent({
 
         {/* Left Side: Progress, Gauges, Field Match */}
         <div
-          className="c5 dash-left"
+          className="c5"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gap: 10,
+            alignContent: "start",
+          }}
         >
           {/* Progress and Tasks */}
           <div
-            className="tile wide progress-tile"
+            className="tile"
+            style={{
+              gridColumn: "span 2",
+              display: "grid",
+              gridTemplateColumns: "1fr 1.5fr",
+              gap: 12,
+            }}
           >
-            <div className="spread">
+            <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
               <div className="t-h">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M5 4h14v16H5z" fill="currentColor" />
@@ -221,7 +228,7 @@ function CaseDashboardContent({
               <div>
                 <div className="big" id="stepBig">
                   {stepCount}
-                  <small> / 5</small>
+                  <span style={{ fontSize: 18, color: "var(--ink-3)" }}>/5</span>
                 </div>
                 <div className="t-sub" id="stepNote">
                   {stepNoteText}
@@ -250,7 +257,7 @@ function CaseDashboardContent({
               <button
                 type="button"
                 className="task"
-               
+                style={{ marginTop: 8 }}
                 onClick={() => {
                   scrollToSection("differences");
                   setOpenDiffs((c) => ({ ...c, name: true }));
@@ -276,14 +283,43 @@ function CaseDashboardContent({
               </svg>
               <span>{r.hold_h}</span>
             </div>
-            <div className="big">
-              1<small> {r.hold_s}</small>
-            </div>
-            <div className="name-sheets" role="img" aria-label="1 holder recorded, names match in 1 of 2 records">
-              <span>Ramesh Prasad Singh</span>
-              <span>Ramesh Pd. Singh</span>
-            </div>
-            <div className="t-sub">
+            <svg
+              className="gauge"
+              viewBox="0 0 200 120"
+              aria-label="1 holder recorded, names match in 1 of 2 records"
+            >
+              <defs>
+                <linearGradient id="g1" x1="0" x2="1">
+                  <stop offset="0" stopColor="#7DC242" />
+                  <stop offset=".5" stopColor="#D9E33B" />
+                  <stop offset=".75" stopColor="#F2A23A" />
+                  <stop offset="1" stopColor="#E5483B" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M20 100 A80 80 0 0 1 180 100"
+                fill="none"
+                stroke="url(#g1)"
+                strokeWidth="8"
+                strokeLinecap="round"
+              />
+              <line
+                x1="100"
+                y1="100"
+                x2="100"
+                y2="22"
+                stroke="var(--ink)"
+                strokeWidth="2.5"
+                transform="rotate(0 100 100)"
+              />
+              <text x="100" y="86" textAnchor="middle" fontSize="10" fill="var(--ink-3)">
+                {r.hold_s}
+              </text>
+              <text x="100" y="114" textAnchor="middle" fontSize="28" fontWeight="300">
+                1
+              </text>
+            </svg>
+            <div className="t-sub" style={{ textAlign: "center" }}>
               {r.hold_p}
             </div>
           </div>
@@ -298,30 +334,43 @@ function CaseDashboardContent({
                 <span>{r.area_h}</span>
               </span>
             </div>
-            <div className="big">
-              1.02<small> {r.acres}</small>
-            </div>
-            <ul className="area-bars">
-              <li className="is-a">
+            <ul className="legend-mini" style={{ marginTop: 8 }}>
+              <li>
+                <i style={{ background: "var(--hist)" }} />
                 <span>{r.lg_hist}</span>
                 <b>1.20</b>
-                <i style={{ width: "100%" }} />
-              </li>
-              <li className="is-b">
-                <span>{r.lg_surv}</span>
-                <b>1.02</b>
-                <i style={{ width: "85%" }} />
               </li>
               <li>
+                <i style={{ background: "var(--surv)" }} />
+                <span>{r.lg_surv}</span>
+                <b>1.02</b>
+              </li>
+              <li>
+                <i style={{ background: "var(--ink-3)" }} />
                 <span>{r.lg_map}</span>
                 <b>1.0243</b>
-                <i style={{ width: "85.4%" }} />
               </li>
             </ul>
+            <svg className="gauge" viewBox="0 0 200 104" aria-label="Survey area 1.02 acre">
+              <path
+                d="M20 100 A80 80 0 0 1 180 100"
+                fill="none"
+                stroke="url(#g1)"
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray="2 3"
+              />
+              <text x="100" y="78" textAnchor="middle" fontSize="10" fill="var(--ink-3)">
+                {r.acres}
+              </text>
+              <text x="100" y="100" textAnchor="middle" fontSize="26" fontWeight="300">
+                1.02
+              </text>
+            </svg>
           </div>
 
           {/* Field Match Bars */}
-          <div className="tile wide">
+          <div className="tile" style={{ gridColumn: "span 2" }}>
             <div className="t-h" style={{ justifyContent: "space-between" }}>
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -329,33 +378,60 @@ function CaseDashboardContent({
                 </svg>
                 <span>{r.fm_h}</span>
               </span>
-              <span className="key">
-                <span><i className="k-ok" />{r.agree}</span>
-                <span><i className="k-bad" />{r.differ}</span>
+              <span style={{ display: "flex", gap: 12, fontSize: 11, color: "var(--ink-3)" }}>
+                <span>
+                  <i
+                    style={{
+                      display: "inline-block",
+                      width: 7,
+                      height: 7,
+                      borderRadius: "50%",
+                      background: "var(--lime)",
+                      marginRight: 5,
+                    }}
+                  />
+                  <span>{r.agree}</span>
+                </span>
+                <span>
+                  <i
+                    style={{
+                      display: "inline-block",
+                      width: 7,
+                      height: 7,
+                      borderRadius: "50%",
+                      background: "var(--bad)",
+                      marginRight: 5,
+                    }}
+                  />
+                  <span>{r.differ}</span>
+                </span>
               </span>
             </div>
-            <div className="big">
-              2<small> / 4 {r.fm_s}</small>
+            <div className="big" style={{ fontSize: 34, textAlign: "center", marginTop: 4 }}>
+              2<span style={{ fontSize: 16, color: "var(--ink-3)" }}> / 4</span>
+            </div>
+            <div className="t-sub" style={{ textAlign: "center" }}>
+              {r.fm_s}
             </div>
             <div
               className="chart"
               aria-label="Area: 2 sources agree, 1 differs. Holder: 1 agrees, 1 differs. Khata: 3 agree. Khesra: 3 agree."
             >
               <div className="col">
-                <span style={{ height: "62%", background: "var(--ok)" }} />
-                <span style={{ height: "31%", background: "var(--look-line)" }} />
+                <span style={{ height: "62%", background: "var(--lime)" }} />
+                <span style={{ height: "31%", background: "var(--bad)" }} />
               </div>
               <div className="col">
-                <span style={{ height: "31%", background: "var(--ok)" }} />
-                <span style={{ height: "31%", background: "var(--look-line)" }} />
+                <span style={{ height: "31%", background: "var(--lime)" }} />
+                <span style={{ height: "31%", background: "var(--bad)" }} />
               </div>
               <div className="col">
-                <span style={{ height: "93%", background: "var(--ok)" }} />
-                <span style={{ height: "2%", background: "var(--look-line)" }} />
+                <span style={{ height: "93%", background: "var(--lime)" }} />
+                <span style={{ height: "2%", background: "var(--bad)" }} />
               </div>
               <div className="col">
-                <span style={{ height: "93%", background: "var(--ok)" }} />
-                <span style={{ height: "2%", background: "var(--look-line)" }} />
+                <span style={{ height: "93%", background: "var(--lime)" }} />
+                <span style={{ height: "2%", background: "var(--bad)" }} />
               </div>
             </div>
             <div className="chart-x">
@@ -372,9 +448,9 @@ function CaseDashboardContent({
       </div>
 
       {/* Differences Accordion Section */}
-      <div id="differences" className="panel">
+      <div id="differences" className="panel" style={{ marginTop: 14 }}>
         <h2>{r.d_h}</h2>
-        <p className="t-sub">
+        <p className="t-sub" style={{ margin: "4px 0 0" }}>
           {r.d_sub}
         </p>
 
@@ -428,7 +504,7 @@ function CaseDashboardContent({
         </div>
 
         {/* Diff 2: Name */}
-        <div className="diff" data-id="name">
+        <div className="diff" data-id="name" style={{ marginTop: 10 }}>
           <button
             type="button"
             aria-expanded={openDiffs.name}
@@ -484,9 +560,9 @@ function CaseDashboardContent({
       />
 
       {/* Seeded Records Panel */}
-      <div id="documents" className="panel">
+      <div id="documents" className="panel" style={{ marginTop: 14 }}>
         <h2>{r.doc_h}</h2>
-        <p className="t-sub">
+        <p className="t-sub" style={{ margin: "4px 0 10px" }}>
           {r.doc_sub}
         </p>
         <div className="grid">
@@ -508,9 +584,9 @@ function CaseDashboardContent({
               </small>
             </span>
             <Link
-              className="pill go"
+              className="pill done"
               href={`/cases/${caseId}/documents`}
-             
+              style={{ textDecoration: "none" }}
             >
               {r.inspect}
             </Link>
@@ -534,9 +610,9 @@ function CaseDashboardContent({
               </small>
             </span>
             <Link
-              className="pill go"
+              className="pill done"
               href={`/cases/${caseId}/documents`}
-             
+              style={{ textDecoration: "none" }}
             >
               {r.inspect}
             </Link>
@@ -560,9 +636,9 @@ function CaseDashboardContent({
               </small>
             </span>
             <Link
-              className="pill go"
+              className="pill done"
               href={`/cases/${caseId}/documents`}
-             
+              style={{ textDecoration: "none" }}
             >
               {r.inspect}
             </Link>
@@ -582,45 +658,45 @@ function CaseDashboardContent({
       </div>
 
       {/* Case Explorer Subpage Links */}
-      <div className="panel">
-        <h2>
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h3 style={{ fontSize: 14, fontWeight: 500, marginBottom: 8, color: "var(--ink)" }}>
           {isHi ? "केस से जुड़े विस्तृत पृष्ठ" : "Detailed Case Explorer"}
-        </h2>
-        <p className="t-sub">
+        </h3>
+        <p className="t-sub" style={{ margin: "0 0 10px", fontSize: 12 }}>
           {isHi
             ? "प्रोटोटाइप के सभी दस्तावेज़, वंशावली, सत्यापन और उपग्रह अवलोकन यहाँ देखें:"
             : "Explore deep parcel intelligence, family tree, satellite change detection, and verification:"}
         </p>
-        <div className="explore">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link className="chip" href={`/cases/${caseId}/documents`}>
-            {isHi ? "दस्तावेज़" : "Documents"}
+            📄 {isHi ? "दस्तावेज़" : "Documents"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/verification`}>
-            {isHi ? "सत्यापन" : "Verification"}
+            🛡️ {isHi ? "सत्यापन" : "Verification"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/survey-record`}>
-            {isHi ? "सर्वे रिकॉर्ड" : "Survey Record"}
+            📐 {isHi ? "सर्वे रिकॉर्ड" : "Survey Record"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/parcel-intelligence`}>
-            {isHi ? "प्लॉट इंटेलिजेंस" : "Parcel Intelligence"}
+            🗺️ {isHi ? "प्लॉट इंटेलिजेंस" : "Parcel Intelligence"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/official-records`}>
-            {isHi ? "आधिकारिक रिकॉर्ड" : "Official Records"}
+            🏛️ {isHi ? "आधिकारिक रिकॉर्ड" : "Official Records"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/earth-observation`}>
-            {isHi ? "उपग्रह अवलोकन" : "Earth Observation"}
+            🛰️ {isHi ? "उपग्रह अवलोकन" : "Earth Observation"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/family`}>
-            {isHi ? "वंशावली" : "Family Tree"}
+            👥 {isHi ? "वंशावली" : "Family Tree"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/timeline`}>
-            {isHi ? "समयरेखा" : "Timeline"}
+            ⏳ {isHi ? "समयरेखा" : "Timeline"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/next-action`}>
-            {isHi ? "अगला कदम" : "Next Action"}
+            🧭 {isHi ? "अगला कदम" : "Next Action"}
           </Link>
           <Link className="chip" href={`/cases/${caseId}/review-packet`}>
-            {isHi ? "रिव्यू पैकेट" : "Review Packet"}
+            📦 {isHi ? "रिव्यू पैकेट" : "Review Packet"}
           </Link>
         </div>
       </div>

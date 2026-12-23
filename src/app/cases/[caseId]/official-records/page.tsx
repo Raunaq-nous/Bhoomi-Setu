@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { CasePage } from "@/components/case-page";
 import { useLocale } from "@/components/locale-context";
-import { CaseHeader } from "@/components/shell";
+import { CaseHeader, CaseNavigation } from "@/components/shell";
 import { TraceabilityDetails } from "@/components/traceability-details";
 import {
   localizedOfficialRecordInspectionPresentation,
@@ -186,6 +186,7 @@ function OfficialRecordsContent({
 
   return (
     <main id="main" className="case-layout">
+      <CaseNavigation caseId={caseId} />
       <div className="case-content">
         <CaseHeader title={copy.title} subtitle={copy.subtitle} />
 
