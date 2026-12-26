@@ -1,9 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import type { LandPack, LandSource } from "@/land/pack";
-import { bundleDocuments, formatSize, sortFiles, sourcesForParcel, type AddResult, type LandDocument, type NewDocument } from "@/land/documents";
+import type { LandPack, LandSource, Position } from "@/land/pack";
+import { bundleDocuments, formatSize, sortFiles, sourcesForParcel, typeOf, type AddResult, type LandDocument, type NewDocument } from "@/land/documents";
 import { loadDocumentFile, loadDocuments, removeDocument, storeDocument, updateDocument } from "@/land/storage";
+import { localMinute, plotAt, readPhotoDetails } from "@/land/photos";
 import type { LandCopy } from "@/land/copy";
 import { pdfText, PaperViewer } from "@/components/land/paper-viewer";
 
@@ -12,6 +13,8 @@ type Papers = {
   busy: string;
   report: string[];
   add: (files: File[], parcelId?: string) => Promise<void>;
+  /** `camera` means the photo was taken just now, so the phone can say where. */
+  addPhotos: (files: File[], parcelId?: string, camera?: boolean) => Promise<void>;
   open: (item: LandDocument, link?: string) => void;
   change: (item: LandDocument) => void;
   remove: (item: LandDocument) => void;
@@ -28,6 +31,25 @@ export const saveBlob = (name: string, blob: Blob) => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
+
+/** A picture about 240 pixels wide. Browsers that cannot read the format give none. */
+async function smallCopy(file: Blob): Promise<string | undefined> {
+  try {
+    const picture = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 240 / Math.max(picture.width, picture.height));
+    canvas.width = Math.max(1, Math.round(picture.width * scale));
+    canvas.height = Math.max(1, Math.round(picture.height * scale));
+    canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    picture.close();
+    return canvas.toDataURL("image/jpeg", 0.7);
+  } catch { return undefined; }
+}
+
+const standing = () => new Promise<GeolocationCoordinates | undefined>((resolve) => {
+  if (!navigator.geolocation) resolve(undefined);
+  else navigator.geolocation.getCurrentPosition(({ coords }) => resolve(coords), () => resolve(undefined), { enableHighAccuracy: true, timeout: 20_000, maximumAge: 10_000 });
+});
 
 /** Holds the papers kept on this device. For the invented example they last only until the page is closed. */
 export function PapersProvider({ pack, today, t, incoming, children }: { pack: LandPack; today: string; t: LandCopy; incoming: File | null; children: ReactNode }) {
@@ -74,6 +96,51 @@ export function PapersProvider({ pack, today, t, incoming, children }: { pack: L
           setReport(summary(total, saved));
         } catch {
           setReport([...summary(total, saved), t.papersFull]);
+        }
+        setBusy("");
+        void navigator.storage?.persist?.().catch(() => undefined);
+      },
+      addPhotos: async (files, parcelId, camera) => {
+        if (!files.length) return;
+        setReport([]);
+        setBusy(t.papersReading);
+        let held = documents;
+        let saved = 0;
+        let already = 0;
+        const placed = new Set<string>();
+        const failed: string[] = [];
+        try {
+          for (const file of files) {
+            if (!typeOf(file.name, file.type).startsWith("image/")) { failed.push(file.name); continue; }
+            if (!camera && held.some((item) => item.photo && item.name === file.name && item.size === file.size)) { already += 1; continue; }
+            const found = readPhotoDetails(await file.arrayBuffer());
+            const takenOn = found.takenOn ?? (camera ? localMinute(new Date()) : undefined);
+            const plot = parcelId ?? (found.position && plotAt(pack, found.position));
+            const entry: LandDocument = {
+              id: crypto.randomUUID(), name: camera ? `photo-${takenOn!.replace(/\D+/g, "-")}.${file.name.split(".").at(-1) || "jpg"}` : file.name, type: typeOf(file.name, file.type), size: file.size, addedOn: today,
+              sourceIds: [], parcelIds: plot ? [plot] : [], photo: { ...found, takenOn, ...(found.position ? { placedBy: "photo" as const } : {}), thumb: await smallCopy(file) },
+            };
+            await keep({ entry, file });
+            held = [...held, entry];
+            saved += 1;
+            setDocuments(held);
+            if (found.position) placed.add(entry.id);
+            if (!camera || found.position) continue;
+            // The photo is already safe. Only its place is still missing.
+            setBusy(t.photoLocating);
+            const coords = await standing();
+            if (!coords) continue;
+            const position: Position = [coords.longitude, coords.latitude];
+            const guess = parcelId ?? (coords.accuracy <= 30 ? plotAt(pack, position) : undefined);
+            const located: LandDocument = { ...entry, parcelIds: guess ? [guess] : [], photo: { ...entry.photo, position, placedBy: "phone", accuracy: coords.accuracy } };
+            if (!pack.invented) await updateDocument(located);
+            held = held.map((item) => (item.id === entry.id ? located : item));
+            setDocuments(held);
+            placed.add(entry.id);
+          }
+          setReport([`${t.photosAdded}: ${saved}.`, ...(already ? [`${t.papersAlready}: ${already}.`] : []), ...(saved > placed.size ? [`${t.photosUnplaced}: ${saved - placed.size}.`] : []), ...(failed.length ? [`${t.papersFailed}: ${failed.join(", ")}`] : [])]);
+        } catch {
+          setReport([`${t.photosAdded}: ${saved}.`, t.papersFull]);
         }
         setBusy("");
         void navigator.storage?.persist?.().catch(() => undefined);
@@ -134,7 +201,7 @@ export function PapersPanel({ pack, t }: { pack: LandPack; t: LandCopy }) {
   const { documents, busy, bundle, open, change, remove } = usePapers();
   const wanted = pack.sources.filter((source) => source.files.length > 0 && source.reading !== "duplicate");
   const have = new Set(documents.flatMap((item) => item.sourceIds));
-  const own = documents.filter((item) => item.sourceIds.length === 0);
+  const own = documents.filter((item) => item.sourceIds.length === 0 && !item.photo);
   return (
     <section className="land-keep">
       <h2>{t.keepTitle}</h2>
@@ -170,7 +237,7 @@ export function PapersPanel({ pack, t }: { pack: LandPack; t: LandCopy }) {
 export function ParcelPapers({ pack, parcel, t }: { pack: LandPack; parcel: LandPack["parcels"][number]; t: LandCopy }) {
   const { documents, open, remove } = usePapers();
   const sources = sourcesForParcel(pack, parcel).flatMap((id) => pack.sources.find((source) => source.id === id) ?? []);
-  const own = documents.filter((item) => item.parcelIds.includes(parcel.id) && !item.sourceIds.some((id) => sources.some((source) => source.id === id)));
+  const own = documents.filter((item) => !item.photo && item.parcelIds.includes(parcel.id) && !item.sourceIds.some((id) => sources.some((source) => source.id === id)));
   return (
     <section className="land-section">
       <h3>{t.plotPapers}</h3>

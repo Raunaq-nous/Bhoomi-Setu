@@ -30,6 +30,11 @@ type Props = {
   /** Shown in place of the villages when they are too close together to tell apart. */
   allLand: string;
   villages: { id: string; label: string; points: Position[] }[];
+  photos: { id: string; label: string; thumb?: string; position: Position }[];
+  /** The next tap on the map gives a photo its place. */
+  placing: boolean;
+  onPhoto: (id: string) => void;
+  onPlace: (position: Position) => void;
   onSelect: (parcelId: string) => void;
   onDraft: (corners: Position[]) => void;
   onOverlayCorners: (corners: Position[]) => void;
@@ -64,7 +69,7 @@ const handleElement = (label: string, kind: string) => {
 };
 
 export function LandMap(props: Props) {
-  const { t, parcels, shapes, selectedId, focus, tiles, draft, overlay, centre, sheet, paper, highlights, villages, allLand } = props;
+  const { t, parcels, shapes, selectedId, focus, tiles, draft, overlay, centre, sheet, paper, highlights, villages, allLand, photos, placing } = props;
   const container = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   const start = useRef({ centre, focus });
@@ -122,7 +127,8 @@ export function LandMap(props: Props) {
         instance.addControl(new library.NavigationControl({ visualizePitch: true }), "top-right");
         instance.addControl(new library.ScaleControl({ maxWidth: 120 }), "bottom-right");
         instance.on("click", (event) => {
-          const { draft: corners, onDraft, onSelect } = latest.current;
+          const { draft: corners, onDraft, onSelect, placing: waiting, onPlace } = latest.current;
+          if (waiting) { onPlace([event.lngLat.lng, event.lngLat.lat]); return; }
           if (corners) { onDraft([...corners, [event.lngLat.lng, event.lngLat.lat]]); return; }
           const parcelId = instance.queryRenderedFeatures(event.point, { layers: ["high-spot", "high-label", "high-fill", "shape-fill"] }).find((feature) => feature.properties.parcelId)?.properties.parcelId;
           if (parcelId) onSelect(parcelId);
@@ -188,6 +194,21 @@ export function LandMap(props: Props) {
   }, [loaded, villages, allLand]);
 
   useEffect(() => {
+    if (!loaded) return;
+    const markers = photos.map(({ id, label, thumb, position }) => {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.className = "land-photo-pin";
+      element.setAttribute("aria-label", label);
+      element.title = label;
+      if (thumb) element.style.backgroundImage = `url("${thumb}")`;
+      element.addEventListener("click", (event) => { if (latest.current.placing || latest.current.draft) return; event.stopPropagation(); latest.current.onPhoto(id); });
+      return new loaded.library.Marker({ element, anchor: "bottom" }).setLngLat(position).addTo(loaded.map);
+    });
+    return () => markers.forEach((marker) => marker.remove());
+  }, [loaded, photos]);
+
+  useEffect(() => {
     if (!loaded || !draft) return;
     const markers = draft.map((corner, index) => {
       const marker = new loaded.library.Marker({ element: handleElement(String(index + 1), "corner"), draggable: true }).setLngLat(corner).addTo(loaded.map);
@@ -241,7 +262,7 @@ export function LandMap(props: Props) {
   if (failed) return <div className="land-map-failed" role="status">{t.mapUnavailable}</div>;
   return (
     <div className="land-map">
-      <div ref={container} className={`land-canvas${draft ? " drawing" : ""}${distance}`} role="region" aria-label={t.mapLabel} />
+      <div ref={container} className={`land-canvas${draft || placing ? " drawing" : ""}${distance}`} role="region" aria-label={t.mapLabel} />
       <div className="land-map-buttons">
         <button type="button" onClick={() => loaded?.map.flyTo({ center: INDIA, zoom: 2.2, pitch: 0, bearing: 0, duration: 3500 })}>{t.above}</button>
         {villages.length > 0 && <button type="button" onClick={() => { const points = villages.flatMap((village) => village.points); loaded?.map.fitBounds(points.reduce((box, point) => box.extend(point), new loaded.library.LngLatBounds(points[0], points[0])), { padding: 50, maxZoom: 16, duration: 3000 }); }}>{t.allVillages}</button>}

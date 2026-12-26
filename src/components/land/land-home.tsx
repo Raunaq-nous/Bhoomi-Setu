@@ -13,7 +13,9 @@ import { packInZip, isZip } from "@/land/documents";
 import { carryOver, parcelSpots } from "@/land/ask";
 import { highlightFeatures, linesOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
 import { AskTab, type MapTarget } from "@/components/land/ask-tab";
-import { PapersProvider, Report } from "@/components/land/papers";
+import { PapersProvider, Report, usePapers } from "@/components/land/papers";
+import { SitePhotos } from "@/components/land/site-photos";
+import { photosOf, plotAt } from "@/land/photos";
 import { PlotsToScale } from "@/components/land/plots-to-scale";
 import { LandMap } from "@/components/land/land-map";
 import { dueCount, Measurement, ParcelDetail } from "@/components/land/parcel-detail";
@@ -149,6 +151,10 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [walkNote, setWalkNote] = useState("");
+  const { documents, open: openPaper, change: changePaper } = usePapers();
+  const [placingId, setPlacingId] = useState("");
+  const placing = documents.find((item) => item.id === placingId);
+  const mapPhotos = useMemo(() => photosOf(documents).flatMap((item) => (item.photo!.position ? [{ id: item.id, label: `${t.photoOpen}: ${item.photo!.note ?? item.photo!.takenOn ?? item.name}`, thumb: item.photo!.thumb, position: item.photo!.position }] : [])), [documents, t]);
   const [releases, setReleases] = useState<ImageryRelease[] | null>(null);
   const [releaseIndex, setReleaseIndex] = useState<number | null>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -221,6 +227,14 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
     focusOn(position ? [position] : parcelId ? parcelPoints(parcelId, map) : []);
     setTimeout(showMap, 50);
   };
+  const placePhoto = (id: string) => {
+    setPlacingId(id);
+    if (!id) return;
+    const at = documents.find((item) => item.id === id)?.photo?.position;
+    focusOn(at ? [at] : selectedId ? parcelPoints(selectedId) : []);
+    showMap();
+  };
+  const showPhoto = (position: Position) => { focusOn([position]); showMap(); };
   const chooseHighlight = (id: string) => { setHighlight(id); setSelectedId(undefined); focusOn(linesOf(pack, id).flatMap((line) => ringsOn(line, mapKind).flat())); };
   const showMap = () => top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   const beginDraw = (parcelId?: string, shape?: LandShape) => {
@@ -313,7 +327,9 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
               {pack.highlights.length > 0 && <label>{t.highlight} <select value={highlight} onChange={(event) => chooseHighlight(event.target.value)}><option value="">{t.highlightNone}</option><option value="all">{t.highlightAll}</option>{pack.highlights.map((group) => <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>}
               {mapKind !== "satellite" && <label>{t.paperTint} <input type="range" min={0} max={1} step={0.05} value={paper} onChange={(event) => setPaper(Number(event.target.value))} /></label>}
             </div>
-            <LandMap t={t} parcels={mapPins} sheet={sheet} paper={mapKind === "satellite" ? 0 : paper} highlights={highlights} villages={villages} allLand={allLand} shapes={draft?.shapeId ? mapShapes.filter((shape) => shape.id !== draft.shapeId) : mapShapes} selectedId={selectedId} centre={firstPlace?.centre ?? [85.1376, 25.5941]} focus={focus} tiles={release?.tiles}
+            {placing && <p className="land-place" role="status">{t.photoTap} <button type="button" className="chip" onClick={() => setPlacingId("")}>{t.cancel}</button></p>}
+            <LandMap t={t} photos={mapPhotos} placing={Boolean(placing)} onPhoto={(id) => { const item = documents.find((other) => other.id === id); if (item) openPaper(item); }}
+              onPlace={(position) => { if (placing) changePaper({ ...placing, parcelIds: placing.parcelIds.length ? placing.parcelIds : [plotAt(pack, position) ?? []].flat(), photo: { ...placing.photo, position, placedBy: "hand", accuracy: undefined } }); setPlacingId(""); }} parcels={mapPins} sheet={sheet} paper={mapKind === "satellite" ? 0 : paper} highlights={highlights} villages={villages} allLand={allLand} shapes={draft?.shapeId ? mapShapes.filter((shape) => shape.id !== draft.shapeId) : mapShapes} selectedId={selectedId} centre={firstPlace?.centre ?? [85.1376, 25.5941]} focus={focus} tiles={release?.tiles}
               draft={draft?.corners ?? null} overlay={overlay} onSelect={(id) => select(id)} onDraft={(corners) => setDraft((old) => old && { ...old, corners })}
               onOverlayCorners={(corners) => overlay && keepOverlay({ ...overlay, corners })} onView={(corners) => { view.current = corners; }} />
             {highlight && <><ul className="land-legend">{parcelStatuses.filter((status) => lines.some((line) => line.status === status)).map((status) => <li key={status}><em className={`land-dot land-${status}`} /> {t.status[status]} ({new Set(lines.filter((line) => line.status === status).map((line) => line.parcelId)).size})</li>)}</ul><p className="land-muted">{t.highlightHelp}</p></>}
@@ -374,8 +390,8 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
 
           <div className="tile" ref={detail}>
             {selected
-              ? <ParcelDetail pack={pack} parcel={selected} t={t} locale={locale} onFocus={() => { focusOn(parcelPoints(selected.id)); showMap(); }} onDraw={() => beginDraw(selected.id)} onEdit={(shape) => beginDraw(selected.id, shape)} onDelete={deleteShape} onKml={() => download(`plot-${selected.plot.replace(/\W+/g, "-")}.kml`, toKml(pack, pack.shapes, [selected.id]), "application/vnd.google-earth.kml+xml")} onTab={setTab} onMap={goTo} onChange={onChange} today={today} />
-              : <p className="land-muted">{t.choose}</p>}
+              ? <ParcelDetail pack={pack} parcel={selected} t={t} locale={locale} onFocus={() => { focusOn(parcelPoints(selected.id)); showMap(); }} onDraw={() => beginDraw(selected.id)} onEdit={(shape) => beginDraw(selected.id, shape)} onDelete={deleteShape} onKml={() => download(`plot-${selected.plot.replace(/\W+/g, "-")}.kml`, toKml(pack, pack.shapes, [selected.id]), "application/vnd.google-earth.kml+xml")} onTab={setTab} onMap={goTo} onChange={onChange} today={today} photos={<SitePhotos pack={pack} parcelId={selected.id} t={t} placingId={placingId} onPlace={placePhoto} onShow={showPhoto} />} />
+              : <><p className="land-muted">{t.choose}</p><SitePhotos pack={pack} t={t} placingId={placingId} onPlace={placePhoto} onShow={showPhoto} /></>}
           </div>
           {lines.length > 0 && <PlotsToScale pack={pack} lines={lines} selectedId={selectedId} t={t} onSelect={(id) => { select(id); showMap(); }} />}
         </div>

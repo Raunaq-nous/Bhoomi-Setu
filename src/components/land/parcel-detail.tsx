@@ -35,10 +35,10 @@ export function Measurement({ corners, katthaDismil, t }: { corners: LandShape["
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="land-section"><h3>{title}</h3>{children}</section>;
 
-export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit, onDelete, onKml, onTab, onMap, onChange, today }: {
+export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit, onDelete, onKml, onTab, onMap, onChange, today, photos }: {
   pack: LandPack; parcel: LandParcel; t: LandCopy; locale: "en" | "hi";
   onFocus: () => void; onDraw: () => void; onEdit: (shape: LandShape) => void; onDelete: (shape: LandShape) => void; onKml: () => void; onTab: (tab: "cases" | "findings") => void;
-  onMap: (target: MapTarget) => void; onChange: (pack: LandPack) => void; today: string;
+  onMap: (target: MapTarget) => void; onChange: (pack: LandPack) => void; today: string; photos: ReactNode;
 }) {
   const place = pack.places.find((item) => item.id === parcel.placeId)!;
   const shapes = pack.shapes.filter((shape) => shape.parcelId === parcel.id);
@@ -147,6 +147,7 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
         )}
       </Section>
 
+      {photos}
       <ParcelPapers pack={pack} parcel={parcel} t={t} />
       {cases.length > 0 && <Section title={t.casesHere}>{cases.map((item) => <button key={item.id} type="button" className="land-link" onClick={() => onTab("cases")}>{item.title}</button>)}</Section>}
       {findings.length > 0 && <Section title={t.findingsHere}>{findings.map((item) => <button key={item.id} type="button" className="land-link" onClick={() => onTab("findings")}>{item.title}</button>)}</Section>}

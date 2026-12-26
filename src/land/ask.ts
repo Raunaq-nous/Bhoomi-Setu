@@ -5,7 +5,7 @@ import type { LandPack, LandParcel, Position, SurveyKind, SurveySheet } from "@/
  * Search over everything in the land file. It runs on the device and only returns lines that are in the file,
  * each with the papers it came from.
  */
-export type Fact = { id: string; kind: "plot" | "event" | "case" | "finding" | "paper" | "own-paper"; title: string; text: string; date?: string; parcelIds: string[]; sourceIds: string[]; documentId?: string };
+export type Fact = { id: string; kind: "plot" | "event" | "case" | "finding" | "paper" | "own-paper" | "photo"; title: string; text: string; date?: string; parcelIds: string[]; sourceIds: string[]; documentId?: string };
 export type Spot = { number: string; survey: SurveyKind; position: Position; sheet: SurveySheet };
 export type Answer = { numbers: string[]; parcels: LandParcel[]; exact: boolean; facts: Fact[]; spots: Spot[] };
 
@@ -46,7 +46,7 @@ export function factsOf(pack: LandPack, documents: LandDocument[] = []): Fact[] 
   for (const item of pack.cases) facts.push({ id: item.id, kind: "case", title: item.title, text: join([item.about, item.number && `Number ${item.number}.`, item.forum && `${item.forum}.`, item.parties && `${item.parties}.`, `Last known: ${item.lastKnown.text}`, ...item.checks.map((check) => `Checked ${check.date}: ${check.result}`)]), date: item.lastKnown.date, parcelIds: item.parcelIds, sourceIds: item.lastKnown.sourceIds });
   for (const item of pack.findings) facts.push({ id: item.id, kind: "finding", title: item.title, text: join([item.detail, item.action, item.settled && `Settled ${item.settled.date}: ${item.settled.note}`]), parcelIds: item.parcelIds, sourceIds: item.sourceIds });
   for (const item of pack.sources) if (item.reading !== "duplicate") facts.push({ id: `paper/${item.id}`, kind: "paper", title: item.title, text: join([item.kind, item.note, item.text]), date: item.date, parcelIds: [], sourceIds: [item.id] });
-  for (const item of documents) if (!item.sourceIds.length) facts.push({ id: `own/${item.id}`, kind: "own-paper", title: item.name, text: item.text ?? "", date: item.addedOn, parcelIds: item.parcelIds, sourceIds: [], documentId: item.id });
+  for (const item of documents) if (!item.sourceIds.length) facts.push({ id: `own/${item.id}`, kind: item.photo ? "photo" : "own-paper", title: item.name, text: item.photo?.note ?? item.text ?? "", date: item.photo?.takenOn ?? item.addedOn, parcelIds: item.parcelIds, sourceIds: [], documentId: item.id });
   return facts;
 }
 
