@@ -32,5 +32,6 @@ __pycache__/
 
 .vercel
 
-# Copied from maplibre-gl by next.config.ts
+# Copied from maplibre-gl and pdfjs-dist by next.config.ts
 public/maplibre/
+public/pdfjs/

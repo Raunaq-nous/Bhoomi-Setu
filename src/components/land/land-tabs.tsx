@@ -5,6 +5,7 @@ import type { LandCase, LandFinding, LandPack } from "@/land/pack";
 import { caseIsDue, endOfPartialDate } from "@/land/records";
 import type { LandCopy } from "@/land/copy";
 import { Sources } from "@/components/land/parcel-detail";
+import { PaperLink, PapersPanel } from "@/components/land/papers";
 
 type Common = { pack: LandPack; t: LandCopy; today: string; onParcel: (id: string) => void };
 
@@ -101,11 +102,11 @@ export function HistoryTab({ pack, t, onParcel }: Common) {
 
 export function PapersTab({ pack, t }: Common) {
   return (
-    <div className="tile land-card"><p className="land-lead">{t.papersIntro}</p>
+    <div className="tile land-card"><PapersPanel pack={pack} t={t} /><p className="land-lead">{t.papersIntro}</p>
       {(["read", "partly-read", "not-read", "duplicate", "unusable"] as const).map((reading) => {
         const sources = pack.sources.filter((source) => source.reading === reading);
         if (!sources.length) return null;
-        return <details key={reading} open={reading !== "duplicate"}><summary>{t.reading[reading]} ({sources.length})</summary><ul className="land-papers">{sources.map((source) => <li key={source.id}>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> : source.title}<small>{[source.kind, source.date, source.note].filter(Boolean).join(" · ")}</small></li>)}</ul></details>;
+        return <details key={reading} open={reading !== "duplicate"}><summary>{t.reading[reading]} ({sources.length})</summary><ul className="land-papers">{sources.map((source) => <li key={source.id}><PaperLink source={source} t={t} /><small>{[source.kind, source.date, source.note].filter(Boolean).join(" · ")}</small></li>)}</ul></details>;
       })}
     </div>
   );

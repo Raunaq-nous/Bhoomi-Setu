@@ -5,6 +5,8 @@ import type { LandPack, LandParcel, LandShape } from "@/land/pack";
 import { areaDismil, areaSquareMetres, centreOf, formatDismil, formatLocalArea, googleEarthUrl, googleMapsUrl, sideLengths, metresToFeet } from "@/land/measure";
 import { caseIsDue, compareAreas, eventsForParcel } from "@/land/records";
 import type { LandCopy } from "@/land/copy";
+import { AddDetail, Evidence, type MapTarget } from "@/components/land/ask-tab";
+import { PaperLink, ParcelPapers } from "@/components/land/papers";
 
 /** Names each paper behind a fact, and links to it when the pack has a link. */
 export function Sources({ pack, ids, t }: { pack: LandPack; ids: string[]; t: LandCopy }) {
@@ -12,10 +14,7 @@ export function Sources({ pack, ids, t }: { pack: LandPack; ids: string[]; t: La
     <span className="land-sources">
       {ids.map((id) => {
         const source = pack.sources.find((item) => item.id === id);
-        if (!source) return null;
-        return source.url
-          ? <a key={id} href={source.url} target="_blank" rel="noreferrer" title={t.openPaper}>{source.title}</a>
-          : <span key={id}>{source.title}</span>;
+        return source && <PaperLink key={id} source={source} t={t} />;
       })}
     </span>
   );
@@ -36,9 +35,10 @@ export function Measurement({ corners, katthaDismil, t }: { corners: LandShape["
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="land-section"><h3>{title}</h3>{children}</section>;
 
-export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit, onDelete, onKml, onTab }: {
+export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit, onDelete, onKml, onTab, onMap, onChange, today }: {
   pack: LandPack; parcel: LandParcel; t: LandCopy; locale: "en" | "hi";
   onFocus: () => void; onDraw: () => void; onEdit: (shape: LandShape) => void; onDelete: (shape: LandShape) => void; onKml: () => void; onTab: (tab: "cases" | "findings") => void;
+  onMap: (target: MapTarget) => void; onChange: (pack: LandPack) => void; today: string;
 }) {
   const place = pack.places.find((item) => item.id === parcel.placeId)!;
   const shapes = pack.shapes.filter((shape) => shape.parcelId === parcel.id);
@@ -65,6 +65,9 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
         {parcel.recordedHolder && <div><dt>{t.recordedHolder}</dt><dd>{parcel.recordedHolder.name}<Sources pack={pack} ids={parcel.recordedHolder.sourceIds} t={t} /></dd></div>}
         {parcel.declaredBy.length > 0 && <div><dt>{t.declaredBy}</dt><dd>{parcel.declaredBy.join(", ")}</dd></div>}
       </dl>
+
+      <h3>{t.evidence}</h3>
+      <Evidence pack={pack} parcel={parcel} t={t} onMap={onMap} />
 
       <div className="land-actions">
         {spot && <button type="button" className="chip" onClick={onFocus}>{t.showOnMap}</button>}
@@ -144,9 +147,11 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
         )}
       </Section>
 
+      <ParcelPapers pack={pack} parcel={parcel} t={t} />
       {cases.length > 0 && <Section title={t.casesHere}>{cases.map((item) => <button key={item.id} type="button" className="land-link" onClick={() => onTab("cases")}>{item.title}</button>)}</Section>}
       {findings.length > 0 && <Section title={t.findingsHere}>{findings.map((item) => <button key={item.id} type="button" className="land-link" onClick={() => onTab("findings")}>{item.title}</button>)}</Section>}
       {parcel.notes.length > 0 && <Section title={t.notes}>{parcel.notes.map((note, index) => <p key={index}>{note.text}<Sources pack={pack} ids={note.sourceIds} t={t} /></p>)}</Section>}
+      <AddDetail key={parcel.id} pack={pack} parcelId={parcel.id} today={today} t={t} onChange={onChange} />
     </article>
   );
 }

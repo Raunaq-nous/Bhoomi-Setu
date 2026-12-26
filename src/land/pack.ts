@@ -19,6 +19,8 @@ const httpsUrl = z.string().regex(/^https:\/\//, "Links must start with https://
 
 export const parcelStatuses = ["held", "part-sold", "sold", "unclear", "record-only"] as const;
 export const areaKinds = ["recorded", "declared", "partition", "deed", "rent-roll", "family"] as const;
+/** cadastral: the 1890s survey with old plot numbers. revisional: the later survey with the numbers in use now. */
+export const surveyKinds = ["cadastral", "revisional"] as const;
 export const eventKinds = ["purchase", "sale", "gift", "partition", "mutation", "survey", "case", "tax", "loan", "other"] as const;
 
 const areaSchema = z.object({
@@ -106,8 +108,42 @@ const shapeSchema = z.object({
   corners: z.array(positionSchema).min(3),
   method: z.enum(["drawn", "walked", "imported"]),
   /** Set when the outline was traced from a survey sheet: it shows the whole surveyed plot, not the holder's share. */
-  survey: z.object({ note: text, sourceIds }).optional(),
+  survey: z.object({ note: text, map: z.enum(surveyKinds).optional(), sourceIds }).optional(),
   savedAt: text,
+});
+
+/** An official survey sheet as lines and printed plot numbers, already placed on the ground. */
+const sheetSchema = z.object({
+  id: text,
+  placeId: text,
+  survey: z.enum(surveyKinds),
+  title: text,
+  origin: positionSchema,
+  /** Each line is x, y and then steps, in millionths of a degree from the origin. */
+  lines: z.array(z.array(z.number().int()).min(4)),
+  labels: z.array(z.tuple([z.number().int(), z.number().int(), text])),
+  sourceIds,
+});
+
+const ring = z.array(positionSchema).min(3);
+/** A named set of land to show together, such as one person's share in a partition. Each line of the paper is one item. */
+const highlightSchema = z.object({
+  id: text,
+  title: text,
+  detail: text.optional(),
+  sourceIds,
+  items: z.array(z.object({
+    parcelId: text,
+    label: text,
+    dismil: z.number().positive().optional(),
+    note: text.optional(),
+    /** Plot numbers and outlines on the first survey and on the later one. An outline is the whole plot. */
+    oldPlots: z.array(text).default([]),
+    nowPlots: z.array(text).default([]),
+    old: z.array(ring).default([]),
+    now: z.array(ring).default([]),
+    sourceIds,
+  })).min(1),
 });
 
 export const landPackSchema = z
@@ -127,8 +163,12 @@ export const landPackSchema = z
         kind: text,
         date: partialDate.optional(),
         url: httpsUrl.optional(),
+        /** The original files' names and sizes, so that the page can recognise the paper when it is added. */
+        files: z.array(z.object({ name: text, size: z.number().int().positive().optional() })).default([]),
         reading: z.enum(["read", "partly-read", "not-read", "duplicate", "unusable"]),
         note: text.optional(),
+        /** Words read from the paper by machine, so that it can be searched. */
+        text: text.optional(),
       }),
     ),
     parcels: z.array(parcelSchema),
@@ -136,6 +176,8 @@ export const landPackSchema = z
     cases: z.array(caseSchema).default([]),
     findings: z.array(findingSchema).default([]),
     shapes: z.array(shapeSchema).default([]),
+    sheets: z.array(sheetSchema).default([]),
+    highlights: z.array(highlightSchema).default([]),
   })
   .superRefine((pack, context) => {
     const report = (message: string) => context.addIssue({ code: "custom", message });
@@ -154,6 +196,8 @@ export const landPackSchema = z
     unique("Case", pack.cases.map((item) => item.id));
     unique("Finding", pack.findings.map((item) => item.id));
     unique("Shape", pack.shapes.map((item) => item.id));
+    unique("Highlight", pack.highlights.map((item) => item.id));
+    unique("Sheet", pack.sheets.map((item) => item.id));
     const needSources = (owner: string, ids: string[]) => ids.forEach((id) => { if (!sources.has(id)) report(`${owner} names a source that is not listed: "${id}"`); });
     const needParcels = (owner: string, ids: string[]) => ids.forEach((id) => { if (!parcels.has(id)) report(`${owner} names a plot that is not listed: "${id}"`); });
     for (const parcel of pack.parcels) {
@@ -165,6 +209,11 @@ export const landPackSchema = z
     for (const item of pack.cases) { needSources(`Case "${item.id}"`, item.lastKnown.sourceIds); needParcels(`Case "${item.id}"`, item.parcelIds); }
     for (const finding of pack.findings) { needSources(`Finding "${finding.id}"`, finding.sourceIds); needParcels(`Finding "${finding.id}"`, finding.parcelIds); }
     for (const shape of pack.shapes) if (shape.survey) needSources(`Shape "${shape.id}"`, shape.survey.sourceIds);
+    for (const group of pack.highlights) {
+      needSources(`Highlight "${group.id}"`, [...group.sourceIds, ...group.items.flatMap((item) => item.sourceIds)]);
+      needParcels(`Highlight "${group.id}"`, group.items.map((item) => item.parcelId));
+    }
+    for (const sheet of pack.sheets) { needSources(`Sheet "${sheet.id}"`, sheet.sourceIds); if (!places.has(sheet.placeId)) report(`Sheet "${sheet.id}" names a place that is not listed: "${sheet.placeId}"`); }
     for (const shape of pack.shapes) if (shape.parcelId) needParcels(`Shape "${shape.id}"`, [shape.parcelId]);
   });
 
@@ -175,12 +224,16 @@ export type LandCase = LandPack["cases"][number];
 export type LandFinding = LandPack["findings"][number];
 export type LandShape = LandPack["shapes"][number];
 export type LandSource = LandPack["sources"][number];
+export type Highlight = LandPack["highlights"][number];
+export type HighlightItem = Highlight["items"][number];
+export type SurveySheet = LandPack["sheets"][number];
+export type SurveyKind = SurveySheet["survey"];
 export type ParcelStatus = LandParcel["status"];
 
 /** Aadhaar numbers have 12 digits and never start with 0 or 1. A two-letter code in front marks an office reference number, not an Aadhaar number. */
 const looksLikeAadhaar = /(?<![\d.]|\b[A-Z]{2})[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?!\d)/;
 
-const containsAadhaar = (value: unknown): boolean => {
+export const containsAadhaar = (value: unknown): boolean => {
   if (typeof value === "string") return !value.startsWith("https://") && looksLikeAadhaar.test(value);
   if (Array.isArray(value)) return value.some(containsAadhaar);
   if (value && typeof value === "object") return Object.values(value).some(containsAadhaar);
