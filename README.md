@@ -23,6 +23,7 @@ below is unchanged. The screens before this change are on the `classic-ui` branc
 - Highlights colour one paper's plots, such as a person's share in a partition, on each survey. Below the map every line of that paper is drawn at one scale, and the ones on no map are counted.
 - Ask searches every plot, note, case and paper on the device, in English or Hindi. A written answer from Gemini is optional, uses the person's own key, and shows the exact lines before they are sent.
 - Papers can be kept in the browser. Add single files or a ZIP, and save the land file and its papers as one ZIP for another device.
+- Photos taken on the land attach to a plot and appear on the map, placed by the photo's own location, by the phone, or by hand.
 - Pins and boundaries go to Google Earth and back as KML.
 - Cases list where to look them up and keep a dated log of what you found. The page does not search court or government sites itself.
 

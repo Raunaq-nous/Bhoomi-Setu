@@ -15,6 +15,17 @@ const documentSchema = z.object({
   parcelIds: z.array(z.string()),
   /** Words found in a PDF the person added, so that Ask can search them. */
   text: z.string().optional(),
+  /** Set for a picture taken on the land, as against a picture of a paper. */
+  photo: z.object({
+    position: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]).optional(),
+    /** Whether the place came from the photo itself, from the phone when it was taken, or by tapping the map. */
+    placedBy: z.enum(["photo", "phone", "hand"]).optional(),
+    accuracy: z.number().nonnegative().optional(),
+    takenOn: z.string().optional(),
+    note: z.string().optional(),
+    /** A small copy for the map and the list. */
+    thumb: z.string().startsWith("data:image/").optional(),
+  }).optional(),
 });
 export type LandDocument = z.infer<typeof documentSchema>;
 export type NewDocument = { entry: LandDocument; file: Blob };
