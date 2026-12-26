@@ -48,7 +48,7 @@ export function SitePhotos({ pack, parcelId, t, placingId, onPlace, onShow }: { 
       <p className="land-muted">{t.photoHelp}</p>
       <div className="land-actions"><PhotoButton camera label={t.photoTake} className="cta" parcelId={parcelId} /><PhotoButton label={t.photoChoose} className="chip" parcelId={parcelId} /></div>
       <Report />
-      {photos.length > 0 && <ul className="land-photos">{photos.map((item) => <Photo key={item.id} item={item} pack={pack} t={t} placing={placingId === item.id} onPlace={onPlace} onShow={onShow} />)}</ul>}
+      {photos.length > 0 && <ul className="land-photos">{photos.map((item) => <Photo key={`${item.id}/${item.photo!.note ?? ""}`} item={item} pack={pack} t={t} placing={placingId === item.id} onPlace={onPlace} onShow={onShow} />)}</ul>}
     </section>
   );
 }

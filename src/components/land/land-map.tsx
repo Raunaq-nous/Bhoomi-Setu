@@ -5,6 +5,7 @@ import type { GeoJSONSource, ImageSource, Map as MapLibreMap, Marker, RasterTile
 import { loadMapLibrary } from "@/lib/map-library";
 import type { LandParcel, LandShape, Position } from "@/land/pack";
 import { CURRENT_IMAGERY_TILES, IMAGERY_PROTOCOL, IMAGERY_CREDIT, loadImageryTile } from "@/land/imagery";
+import { FlatMap } from "@/components/land/flat-map";
 import { closeRing } from "@/land/measure";
 import type { LandCopy } from "@/land/copy";
 
@@ -12,7 +13,7 @@ export type MapOverlay = { url: string; corners: Position[]; opacity: number; mo
 type Quad = [Position, Position, Position, Position];
 type Library = typeof import("maplibre-gl");
 
-type Props = {
+export type LandMapProps = {
   t: LandCopy;
   parcels: LandParcel[];
   shapes: LandShape[];
@@ -68,13 +69,14 @@ const handleElement = (label: string, kind: string) => {
   return element;
 };
 
-export function LandMap(props: Props) {
+export function LandMap(props: LandMapProps) {
   const { t, parcels, shapes, selectedId, focus, tiles, draft, overlay, centre, sheet, paper, highlights, villages, allLand, photos, placing } = props;
   const container = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   const start = useRef({ centre, focus });
   const [loaded, setLoaded] = useState<{ map: MapLibreMap; library: Library } | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [tilesFailed, setTilesFailed] = useState(false);
   const [distance, setDistance] = useState<"" | " far" | " far space">("");
 
@@ -83,6 +85,7 @@ export function LandMap(props: Props) {
   useEffect(() => {
     let disposed = false;
     let map: MapLibreMap | undefined;
+    let watch: ReturnType<typeof setInterval> | undefined;
     void (async () => {
       try {
         const library = await loadMapLibrary();
@@ -124,6 +127,9 @@ export function LandMap(props: Props) {
           },
         });
         map = instance;
+        // Phones take the graphics away from a page in the background. If they do not come back soon, the plain map steps in.
+        instance.on("webglcontextlost", () => { let waited = 0; clearInterval(watch); watch = setInterval(() => { if (document.hidden) return; waited += 1; if (waited > 4) { clearInterval(watch); if (!disposed) setFailed("graphics lost"); } }, 1000); });
+        instance.on("webglcontextrestored", () => clearInterval(watch));
         instance.addControl(new library.NavigationControl({ visualizePitch: true }), "top-right");
         instance.addControl(new library.ScaleControl({ maxWidth: 120 }), "bottom-right");
         instance.on("click", (event) => {
@@ -144,12 +150,12 @@ export function LandMap(props: Props) {
         });
         instance.on("data", (event) => { if ("sourceId" in event && event.sourceId === "imagery" && "tile" in event && event.tile) setTilesFailed(false); });
         instance.once("style.load", () => { if (!disposed) { reportView(); setLoaded({ map: instance, library }); } });
-      } catch {
-        if (!disposed) setFailed(true);
+      } catch (error) {
+        if (!disposed) setFailed(error instanceof Error ? error.message.slice(0, 160) || "error" : "error");
       }
     })();
-    return () => { disposed = true; map?.remove(); };
-  }, []);
+    return () => { disposed = true; clearInterval(watch); setLoaded(null); map?.remove(); };
+  }, [attempt]);
 
   useEffect(() => { loaded?.map.getSource<RasterTileSource>("imagery")?.setTiles([tiles ?? CURRENT_IMAGERY_TILES]); }, [loaded, tiles]);
   useEffect(() => { loaded?.map.getSource<GeoJSONSource>("shapes")?.setData(shapeFeatures(shapes, selectedId)); }, [loaded, shapes, selectedId]);
@@ -259,7 +265,12 @@ export function LandMap(props: Props) {
     loaded.map.fitBounds(bounds, { padding: 70, maxZoom: 17.5, duration: 900 });
   }, [loaded, focus]);
 
-  if (failed) return <div className="land-map-failed" role="status">{t.mapUnavailable}</div>;
+  if (failed) return (
+    <>
+      <FlatMap {...props} />
+      <p className="land-muted" role="status">{t.mapUnavailable} <button type="button" className="chip" onClick={() => { setFailed(""); setAttempt((old) => old + 1); }}>{t.mapRetry}</button> <small>({failed})</small></p>
+    </>
+  );
   return (
     <div className="land-map">
       <div ref={container} className={`land-canvas${draft || placing ? " drawing" : ""}${distance}`} role="region" aria-label={t.mapLabel} />

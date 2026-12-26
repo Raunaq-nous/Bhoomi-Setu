@@ -135,15 +135,16 @@ const TOLD = "Told by a person";
 /** Brings what the person added on this device into a newer land file. */
 export function carryOver(old: LandPack, next: LandPack): LandPack {
   const parcels = new Set(next.parcels.map((parcel) => parcel.id));
-  const told = old.sources.filter((source) => source.kind === TOLD && !next.sources.some((other) => other.id === source.id));
-  const toldIds = new Set(told.map((source) => source.id));
+  const everTold = old.sources.filter((source) => source.kind === TOLD);
+  const toldIds = new Set(everTold.map((source) => source.id));
+  const told = everTold.filter((source) => !next.sources.some((other) => other.id === source.id));
   const shapes = old.shapes.filter((shape) => !shape.survey && !next.shapes.some((other) => other.id === shape.id)).map((shape) => { const { parcelId, ...rest } = shape; return parcelId && parcels.has(parcelId) ? shape : rest; });
   return {
     ...next,
     sources: [...next.sources, ...told],
     shapes: [...next.shapes, ...shapes],
     parcels: next.parcels.map((parcel) => {
-      const notes = old.parcels.find((other) => other.id === parcel.id)?.notes.filter((note) => note.sourceIds.some((id) => toldIds.has(id))) ?? [];
+      const notes = old.parcels.find((other) => other.id === parcel.id)?.notes.filter((note) => note.sourceIds.some((id) => toldIds.has(id)) && !parcel.notes.some((known) => known.text === note.text && known.sourceIds.join() === note.sourceIds.join())) ?? [];
       return notes.length ? { ...parcel, notes: [...parcel.notes, ...notes] } : parcel;
     }),
     cases: next.cases.map((item) => {

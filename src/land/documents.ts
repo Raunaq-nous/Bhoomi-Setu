@@ -3,7 +3,7 @@ import type { LandPack, LandParcel, LandSource } from "@/land/pack";
 import { readZip, writeZip } from "@/land/zip";
 
 /** A paper kept on this device. The file itself is stored next to this entry, under the same id. */
-const documentSchema = z.object({
+export const documentSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   type: z.string(),
@@ -15,6 +15,8 @@ const documentSchema = z.object({
   parcelIds: z.array(z.string()),
   /** Words found in a PDF the person added, so that Ask can search them. */
   text: z.string().optional(),
+  /** When the plot, place or note was last changed, so that devices agree on the newest. */
+  changedAt: z.number().optional(),
   /** Set for a picture taken on the land, as against a picture of a paper. */
   photo: z.object({
     position: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]).optional(),
