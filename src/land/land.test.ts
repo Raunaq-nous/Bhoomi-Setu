@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { examplePack } from "@/land/example-pack";
 import { landCopy } from "@/land/copy";
-import { readWaybackReleases } from "@/land/imagery";
+import { IMAGERY_PROTOCOL, loadImageryTile, readWaybackReleases } from "@/land/imagery";
 import { areaDismil, distanceMetres, formatLocalArea, readKmlPolygons, sidesCross, sideLengths, toKml, toLocalArea } from "@/land/measure";
 import { readLandPack, type LandCase, type Position } from "@/land/pack";
 import { caseIsDue, compareAreas, endOfPartialDate, eventsForParcel, filterParcels, recordOn } from "@/land/records";
@@ -98,6 +98,13 @@ describe("records", () => {
 });
 
 describe("imagery and labels", () => {
+  it("lets the map fall back when a close-up picture is missing, and reports an outage", async () => {
+    const blocked = (() => Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
+    const { signal } = new AbortController();
+    await expect(loadImageryTile(`${IMAGERY_PROTOCOL}://host/tile/10/18/5/6`, signal, blocked)).rejects.toMatchObject({ status: 404 });
+    await expect(loadImageryTile(`${IMAGERY_PROTOCOL}://host/tile/18/5/6?blankTile=false`, signal, blocked)).rejects.toMatchObject({ status: 404 });
+    await expect(loadImageryTile(`${IMAGERY_PROTOCOL}://host/tile/10/7/5/6`, signal, blocked)).rejects.toMatchObject({ status: 0 });
+  });
   it("sorts dated releases and drops entries from other hosts", () => {
     const tiles = "https://wayback.maptiles.arcgis.com/tile/1/{level}/{row}/{col}";
     expect(readWaybackReleases({ 2: { itemTitle: "World Imagery (Wayback 2020-01-02)", itemURL: tiles }, 1: { itemTitle: "World Imagery (Wayback 2014-02-20)", itemURL: tiles }, 3: { itemTitle: "World Imagery (Wayback 2021-01-02)", itemURL: "https://example.com/{level}" } }).map((item) => [item.date, item.tiles.slice(-11)])).toEqual([["2014-02-20", "{z}/{y}/{x}"], ["2020-01-02", "{z}/{y}/{x}"]]);
