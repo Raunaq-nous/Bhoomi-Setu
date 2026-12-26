@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GeoJSONSource, ImageSource, Map as MapLibreMap, Marker, RasterTileSource } from "maplibre-gl";
 import type { LandParcel, LandShape, Position } from "@/land/pack";
-import { CURRENT_IMAGERY_TILES, IMAGERY_CREDIT } from "@/land/imagery";
+import { CURRENT_IMAGERY_TILES, IMAGERY_PROTOCOL, IMAGERY_CREDIT, loadImageryTile } from "@/land/imagery";
 import { closeRing } from "@/land/measure";
 import type { LandCopy } from "@/land/copy";
 
@@ -68,6 +68,7 @@ export function LandMap(props: Props) {
       try {
         const library = await import("maplibre-gl");
         if (disposed || !container.current) return;
+        library.addProtocol(IMAGERY_PROTOCOL, async ({ url }, controller) => ({ data: await loadImageryTile(url, controller.signal) }));
         const instance = new library.Map({
           container: container.current,
           center: start.current.focus?.points[0] ?? start.current.centre,
@@ -76,7 +77,7 @@ export function LandMap(props: Props) {
           style: {
             version: 8,
             sources: {
-              imagery: { type: "raster", tiles: [CURRENT_IMAGERY_TILES], tileSize: 256, maxzoom: 18, attribution: IMAGERY_CREDIT },
+              imagery: { type: "raster", tiles: [CURRENT_IMAGERY_TILES], tileSize: 256, maxzoom: 19, attribution: IMAGERY_CREDIT },
               shapes: { type: "geojson", data: collection([]) },
               draft: { type: "geojson", data: collection([]) },
             },
