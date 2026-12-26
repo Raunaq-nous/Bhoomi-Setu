@@ -31,3 +31,6 @@ __pycache__/
 .DS_Store
 
 .vercel
+
+# Copied from maplibre-gl by next.config.ts
+public/maplibre/

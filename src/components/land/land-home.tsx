@@ -58,8 +58,11 @@ export function LandHome() {
   const openFile = async (file: File) => {
     const result = readLandPack(await file.text());
     if (!result.ok) { setProblem({ text: result.reason === "not-json" ? t.notJson : result.reason === "aadhaar" ? t.aadhaar : t.invalid, list: result.problems }); return; }
+    if (pack && !pack.invented && !window.confirm(t.replaceAsk)) return;
     setProblem(null);
     keep(result.pack);
+    // Ask the browser not to clear this file when the phone runs low on space.
+    void navigator.storage?.persist?.().catch(() => undefined);
   };
 
   const remove = async () => {
@@ -135,7 +138,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
 
   const parcels = useMemo(() => filterParcels(pack, filter), [pack, filter]);
   const selected = pack.parcels.find((parcel) => parcel.id === selectedId);
-  const drawnIds = useMemo(() => new Set(pack.shapes.map((shape) => shape.parcelId)), [pack.shapes]);
+  const drawnIds = useMemo(() => new Set(pack.shapes.filter((shape) => !shape.survey).map((shape) => shape.parcelId)), [pack.shapes]);
   const placeName = (id: string) => { const place = pack.places.find((item) => item.id === id); return place ? (locale === "hi" ? place.nameHi ?? place.name : place.name) : ""; };
 
   useEffect(() => {

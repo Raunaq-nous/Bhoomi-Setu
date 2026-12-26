@@ -22,6 +22,11 @@ describe("land pack", () => {
     const missing = readLandPack(json((pack) => { pack.events[0].sourceIds = ["nowhere"]; }));
     expect(missing.ok ? [] : missing.problems).toContainEqual(expect.stringContaining('"nowhere"'));
   });
+  it("refuses a survey outline whose source is not listed", () => {
+    const withSurvey = (id: string) => readLandPack(json((pack) => { pack.shapes[0].survey = { note: "Traced from the sheet.", sourceIds: [id] }; }));
+    expect(withSurvey(examplePack.sources[0].id).ok).toBe(true);
+    expect(withSurvey("missing").ok).toBe(false);
+  });
   it("refuses unknown plots, doubled ids and unsafe links", () => {
     expect(readLandPack(json((pack) => { pack.cases[0].parcelIds = ["nowhere"]; })).ok).toBe(false);
     expect(readLandPack(json((pack) => { pack.parcels[1].id = pack.parcels[0].id; })).ok).toBe(false);

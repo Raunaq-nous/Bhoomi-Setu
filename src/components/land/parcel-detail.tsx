@@ -42,11 +42,13 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
 }) {
   const place = pack.places.find((item) => item.id === parcel.placeId)!;
   const shapes = pack.shapes.filter((shape) => shape.parcelId === parcel.id);
+  const survey = shapes.filter((shape) => shape.survey);
+  const own = shapes.filter((shape) => !shape.survey);
   const events = eventsForParcel(pack.events, parcel.id);
   const cases = pack.cases.filter((item) => item.parcelIds.includes(parcel.id));
   const findings = pack.findings.filter((item) => item.parcelIds.includes(parcel.id) && !item.settled);
   const comparison = compareAreas(parcel);
-  const spot = shapes[0] ? centreOf(shapes[0].corners) : parcel.pin?.position;
+  const spot = own[0] ? centreOf(own[0].corners) : parcel.pin?.position ?? (survey[0] && centreOf(survey[0].corners));
   const compareWith = parcel.areas.filter((item) => item.kind === "recorded" || item.kind === "declared");
   return (
     <article className="land-detail" aria-live="polite">
@@ -92,8 +94,8 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
       )}
 
       <Section title={t.measured}>
-        {shapes.length === 0 && <p className="land-muted">{t.noShape}</p>}
-        {shapes.map((shape) => {
+        {own.length === 0 && <p className="land-muted">{t.noShape}</p>}
+        {own.map((shape) => {
           const dismil = areaDismil(shape.corners);
           return (
             <div key={shape.id} className="land-shape">
@@ -108,8 +110,21 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
             </div>
           );
         })}
-        {shapes.length > 0 && <p className="land-muted">{t.approximate}</p>}
+        {own.length > 0 && <p className="land-muted">{t.approximate}</p>}
       </Section>
+
+      {survey.length > 0 && (
+        <Section title={t.surveyOutline}>
+          <p className="land-muted">{t.surveyHelp}</p>
+          {survey.map((shape) => (
+            <div key={shape.id} className="land-shape">
+              <p><b>{shape.name}</b></p>
+              <Measurement corners={shape.corners} katthaDismil={pack.katthaDismil} t={t} />
+              <p className="land-muted">{shape.survey!.note}<Sources pack={pack} ids={shape.survey!.sourceIds} t={t} /></p>
+            </div>
+          ))}
+        </Section>
+      )}
 
       {parcel.boundaries.length > 0 && (
         <Section title={t.boundaries}>{parcel.boundaries.map((item, index) => (

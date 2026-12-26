@@ -42,9 +42,10 @@ export const metadata: Metadata = {
   title: { default: "BhoomiSetu — Understand your land record", template: "%s | BhoomiSetu" },
   description: "BhoomiSetu reads your Khatiyan, Jamabandi and survey papers, lines up what each one says, and shows you where they disagree, with the exact source for every number.",
   applicationName: "BhoomiSetu",
+  appleWebApp: { capable: true, title: "My Land", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#1C1E1C" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
