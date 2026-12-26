@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { GeoJSONSource, ImageSource, Map as MapLibreMap, Marker, RasterTileSource } from "maplibre-gl";
+import { loadMapLibrary } from "@/lib/map-library";
 import type { LandParcel, LandShape, Position } from "@/land/pack";
 import { CURRENT_IMAGERY_TILES, IMAGERY_PROTOCOL, IMAGERY_CREDIT, loadImageryTile } from "@/land/imagery";
 import { closeRing } from "@/land/measure";
@@ -30,7 +31,7 @@ type Props = {
 const collection = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
 
 const shapeFeatures = (shapes: LandShape[], selectedId?: string) =>
-  collection(shapes.map((shape) => ({ type: "Feature", properties: { chosen: Boolean(selectedId) && shape.parcelId === selectedId, parcelId: shape.parcelId ?? "" }, geometry: { type: "Polygon", coordinates: [closeRing(shape.corners)] } })));
+  collection(shapes.map((shape) => ({ type: "Feature", properties: { survey: Boolean(shape.survey), chosen: Boolean(selectedId) && shape.parcelId === selectedId, parcelId: shape.parcelId ?? "" }, geometry: { type: "Polygon", coordinates: [closeRing(shape.corners)] } })));
 
 const draftFeatures = (corners: Position[]) =>
   collection(corners.length < 2 ? [] : [{ type: "Feature", properties: {}, geometry: corners.length === 2 ? { type: "LineString", coordinates: corners } : { type: "Polygon", coordinates: [closeRing(corners)] } }]);
@@ -66,7 +67,7 @@ export function LandMap(props: Props) {
     let map: MapLibreMap | undefined;
     void (async () => {
       try {
-        const library = await import("maplibre-gl");
+        const library = await loadMapLibrary();
         if (disposed || !container.current) return;
         library.addProtocol(IMAGERY_PROTOCOL, async ({ url }, controller) => ({ data: await loadImageryTile(url, controller.signal) }));
         const instance = new library.Map({
@@ -84,8 +85,9 @@ export function LandMap(props: Props) {
             layers: [
               { id: "ground", type: "background", paint: { "background-color": "#59604f" } },
               { id: "imagery", type: "raster", source: "imagery" },
-              { id: "shape-fill", type: "fill", source: "shapes", paint: { "fill-color": "#C9F31D", "fill-opacity": ["case", ["get", "chosen"], 0.35, 0.15] } },
-              { id: "shape-line", type: "line", source: "shapes", paint: { "line-color": "#C9F31D", "line-width": ["case", ["get", "chosen"], 4, 2] } },
+              { id: "shape-fill", type: "fill", source: "shapes", paint: { "fill-color": ["case", ["get", "survey"], "#FFD75E", "#C9F31D"], "fill-opacity": ["case", ["get", "chosen"], 0.35, 0.15] } },
+              { id: "shape-line", type: "line", source: "shapes", filter: ["!", ["get", "survey"]], paint: { "line-color": "#C9F31D", "line-width": ["case", ["get", "chosen"], 4, 2] } },
+              { id: "survey-line", type: "line", source: "shapes", filter: ["get", "survey"], paint: { "line-color": "#FFD75E", "line-dasharray": [2, 1.2], "line-width": ["case", ["get", "chosen"], 4, 2] } },
               { id: "draft-fill", type: "fill", source: "draft", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#ffffff", "fill-opacity": 0.25 } },
               { id: "draft-line", type: "line", source: "draft", paint: { "line-color": "#ffffff", "line-width": 3 } },
             ],

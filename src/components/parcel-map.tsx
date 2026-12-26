@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import { loadMapLibrary } from "@/lib/map-library";
 import type { ParcelGeoJson } from "@/types/geospatial";
 
 const positions = (geometry: ParcelGeoJson) => geometry.type === "Polygon" ? geometry.coordinates.flat() : geometry.coordinates.flat(2);
@@ -54,7 +55,7 @@ export function ParcelMap({ geometry, label, loadingLabel, unavailableLabel, bac
     let map: MapLibreMap | undefined;
     void (async () => {
       try {
-        const maplibregl = await import("maplibre-gl");
+        const maplibregl = await loadMapLibrary();
         if (!container.current || disposed) return;
         const bounds = parcelBounds(geometry);
         const mapColor = getComputedStyle(document.documentElement).getPropertyValue("--green").trim();

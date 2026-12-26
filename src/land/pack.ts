@@ -105,6 +105,8 @@ const shapeSchema = z.object({
   /** Corners in order, without repeating the first one at the end. */
   corners: z.array(positionSchema).min(3),
   method: z.enum(["drawn", "walked", "imported"]),
+  /** Set when the outline was traced from a survey sheet: it shows the whole surveyed plot, not the holder's share. */
+  survey: z.object({ note: text, sourceIds }).optional(),
   savedAt: text,
 });
 
@@ -162,6 +164,7 @@ export const landPackSchema = z
     for (const event of pack.events) { needSources(`Event "${event.id}"`, event.sourceIds); needParcels(`Event "${event.id}"`, event.parcelIds); }
     for (const item of pack.cases) { needSources(`Case "${item.id}"`, item.lastKnown.sourceIds); needParcels(`Case "${item.id}"`, item.parcelIds); }
     for (const finding of pack.findings) { needSources(`Finding "${finding.id}"`, finding.sourceIds); needParcels(`Finding "${finding.id}"`, finding.parcelIds); }
+    for (const shape of pack.shapes) if (shape.survey) needSources(`Shape "${shape.id}"`, shape.survey.sourceIds);
     for (const shape of pack.shapes) if (shape.parcelId) needParcels(`Shape "${shape.id}"`, [shape.parcelId]);
   });
 
