@@ -1,0 +1,331 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useLocale } from "@/components/locale-context";
+import { landCopy } from "@/land/copy";
+import { examplePack } from "@/land/example-pack";
+import { readWaybackReleases, WAYBACK_CONFIG_URL, type ImageryRelease } from "@/land/imagery";
+import { centreOf, readKmlPolygons, sidesCross, toKml } from "@/land/measure";
+import { parcelStatuses, readLandPack, type LandPack, type LandShape, type ParcelStatus, type Position } from "@/land/pack";
+import { filterParcels, recordOn } from "@/land/records";
+import { clearStored, loadStoredOverlay, loadStoredPack, removeStoredOverlay, storeOverlay, storePack } from "@/land/storage";
+import { LandMap } from "@/components/land/land-map";
+import { dueCount, Measurement, ParcelDetail } from "@/components/land/parcel-detail";
+import { CasesTab, FindingsTab, HistoryTab, PapersTab } from "@/components/land/land-tabs";
+
+type Tab = "map" | "cases" | "findings" | "history" | "papers";
+type Draft = { corners: Position[]; parcelId?: string; shapeId?: string; walked: boolean };
+type Overlay = { name: string; image: Blob; url: string; corners: Position[]; opacity: number; moving: boolean };
+
+/** The user's own calendar day, not the UTC one. */
+const localDay = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
+
+const download = (name: string, contents: string, type: string) => {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+function FileButton({ label, accept, className = "chip", onFile }: { label: string; accept: string; className?: string; onFile: (file: File) => void }) {
+  const choose = (event: ChangeEvent<HTMLInputElement>) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onFile(file); };
+  return <label className={`${className} land-file`}>{label}<input type="file" accept={accept} onChange={choose} /></label>;
+}
+
+export function LandHome() {
+  const { locale } = useLocale();
+  const t = landCopy[locale];
+  const [pack, setPack] = useState<LandPack | null>(null);
+  const [opening, setOpening] = useState(true);
+  const [problem, setProblem] = useState<{ text: string; list: string[] } | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    loadStoredPack()
+      .then((contents) => { if (!current || !contents) return; const result = readLandPack(contents); if (result.ok) setPack(result.pack); })
+      .catch(() => undefined)
+      .finally(() => { if (current) setOpening(false); });
+    return () => { current = false; };
+  }, []);
+
+  const keep = (next: LandPack) => {
+    setPack(next);
+    if (!next.invented) storePack(JSON.stringify(next)).catch(() => setProblem({ text: t.storageFailed, list: [] }));
+  };
+
+  const openFile = async (file: File) => {
+    const result = readLandPack(await file.text());
+    if (!result.ok) { setProblem({ text: result.reason === "not-json" ? t.notJson : result.reason === "aadhaar" ? t.aadhaar : t.invalid, list: result.problems }); return; }
+    setProblem(null);
+    keep(result.pack);
+  };
+
+  const remove = async () => {
+    if (!pack?.invented) {
+      if (!window.confirm(t.removeAsk)) return;
+      await clearStored().catch(() => undefined);
+    }
+    setProblem(null);
+    setPack(null);
+  };
+
+  const warning = problem && <div className="tile land-problem" role="alert"><p>{problem.text}</p>{problem.list.length > 0 && <ul>{problem.list.map((item) => <li key={item}>{item}</li>)}</ul>}</div>;
+
+  if (opening) return <section className="land"><p role="status">{t.loading}</p></section>;
+  if (!pack) {
+    return (
+      <section className="land">
+        <div className="tile land-start">
+          <h1>{t.title}</h1>
+          <p>{t.intro}</p>
+          <div className="land-actions">
+            <FileButton label={t.open} accept=".json,application/json" className="cta" onFile={(file) => void openFile(file)} />
+            <button type="button" className="chip" onClick={() => { setProblem(null); setPack(examplePack); }}>{t.example}</button>
+          </div>
+          {warning}
+          <p className="land-muted">{t.privacy}</p>
+          <p className="land-muted">{t.mapPrivacy}</p>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="land">
+      <header className="land-head">
+        <div>
+          <h1>{pack.title}</h1>
+          <p className="land-muted">{pack.invented ? t.exampleNotice : `${t.prepared} ${pack.preparedOn}. ${t.yours}`} {t.notLegal}</p>
+        </div>
+        <div className="land-actions">
+          <button type="button" className="chip" onClick={() => download(`my-land-${localDay()}.landpack.json`, JSON.stringify(pack, null, 1), "application/json")}>{t.save}</button>
+          <FileButton label={t.open} accept=".json,application/json" onFile={(file) => void openFile(file)} />
+          <button type="button" className="chip" onClick={() => void remove()}>{pack.invented ? t.closeExample : t.remove}</button>
+        </div>
+      </header>
+      {warning}
+      <LandWorkspace key={`${pack.title}|${pack.preparedOn}`} pack={pack} onChange={keep} />
+    </section>
+  );
+}
+
+function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: LandPack) => void }) {
+  const { locale } = useLocale();
+  const t = landCopy[locale];
+  const today = localDay();
+  const [tab, setTab] = useState<Tab>("map");
+  const [filter, setFilter] = useState<{ search: string; placeId: string; status: ParcelStatus | "" }>({ search: "", placeId: "", status: "" });
+  const firstPlace = pack.places.find((place) => place.centre);
+  const [selectedId, setSelectedId] = useState<string | undefined>();
+  const [focus, setFocus] = useState<{ points: Position[]; key: number } | undefined>(() => {
+    const placeId = pack.parcels.find((parcel) => parcel.pin)?.placeId;
+    const points = pack.parcels.flatMap((parcel) => (parcel.pin && parcel.placeId === placeId ? [parcel.pin.position] : []));
+    return points.length ? { points, key: 0 } : undefined;
+  });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [walkNote, setWalkNote] = useState("");
+  const [releases, setReleases] = useState<ImageryRelease[] | null>(null);
+  const [releaseIndex, setReleaseIndex] = useState<number | null>(null);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [mapNote, setMapNote] = useState("");
+  const view = useRef<Position[] | null>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+
+  const parcels = useMemo(() => filterParcels(pack, filter), [pack, filter]);
+  const selected = pack.parcels.find((parcel) => parcel.id === selectedId);
+  const drawnIds = useMemo(() => new Set(pack.shapes.map((shape) => shape.parcelId)), [pack.shapes]);
+  const placeName = (id: string) => { const place = pack.places.find((item) => item.id === id); return place ? (locale === "hi" ? place.nameHi ?? place.name : place.name) : ""; };
+
+  useEffect(() => {
+    let current = true;
+    fetch(WAYBACK_CONFIG_URL)
+      .then((response) => { if (!response.ok) throw new Error(String(response.status)); return response.json(); })
+      .then((config: unknown) => { if (current) setReleases(readWaybackReleases(config)); })
+      .catch(() => { if (current) setReleases([]); });
+    return () => { current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (pack.invented) return;
+    let current = true;
+    loadStoredOverlay().then((stored) => { if (current && stored) setOverlay({ ...stored, url: URL.createObjectURL(stored.image), moving: false }); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [pack.invented]);
+  const overlayUrl = overlay?.url;
+  useEffect(() => () => { if (overlayUrl) URL.revokeObjectURL(overlayUrl); }, [overlayUrl]);
+
+  const parcelPoints = (id: string): Position[] => {
+    const corners = pack.shapes.filter((shape) => shape.parcelId === id).flatMap((shape) => shape.corners);
+    const pin = pack.parcels.find((parcel) => parcel.id === id)?.pin?.position;
+    return corners.length ? corners : pin ? [pin] : [];
+  };
+  const focusOn = (points: Position[]) => { if (points.length) setFocus((old) => ({ points, key: (old?.key ?? 0) + 1 })); };
+  const select = (id: string, scroll = false) => {
+    setSelectedId(id);
+    setTab("map");
+    const points = parcelPoints(id);
+    const place = pack.places.find((item) => item.id === pack.parcels.find((parcel) => parcel.id === id)?.placeId);
+    focusOn(points.length ? points : place?.centre ? [place.centre] : []);
+    if (scroll && window.matchMedia("(max-width: 900px)").matches) setTimeout(() => detail.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+
+  const showMap = () => top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const beginDraw = (parcelId?: string, shape?: LandShape) => {
+    setWalkNote("");
+    setDraft({ corners: shape?.corners ?? [], parcelId, shapeId: shape?.id, walked: shape?.method === "walked" });
+    showMap();
+  };
+  const shapeName = (parcelId?: string) => { const parcel = pack.parcels.find((item) => item.id === parcelId); return parcel ? `${pack.places.find((place) => place.id === parcel.placeId)!.name} ${parcel.plot}` : t.drawNew; };
+  const saveDraft = () => {
+    if (!draft || draft.corners.length < 3 || sidesCross(draft.corners)) return;
+    const shape: LandShape = { id: draft.shapeId ?? crypto.randomUUID(), name: shapeName(draft.parcelId), corners: draft.corners, method: draft.walked ? "walked" : "drawn", savedAt: today, ...(draft.parcelId ? { parcelId: draft.parcelId } : {}) };
+    onChange({ ...pack, shapes: [...pack.shapes.filter((item) => item.id !== shape.id), shape] });
+    setDraft(null);
+  };
+  const deleteShape = (shape: LandShape) => { if (window.confirm(t.deleteAsk)) onChange({ ...pack, shapes: pack.shapes.filter((item) => item.id !== shape.id) }); };
+  const addStandingPoint = () => {
+    if (!navigator.geolocation) { setWalkNote(t.walkFailed); return; }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const corner: Position = [coords.longitude, coords.latitude];
+        setDraft((old) => old && { ...old, walked: true, corners: [...old.corners, corner] });
+        focusOn([corner]);
+        setWalkNote(`${t.walkAccuracy} ${Math.round(coords.accuracy)} ${t.metres}.`);
+      },
+      () => setWalkNote(t.walkFailed),
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
+    );
+  };
+  const importKml = async (file: File) => {
+    const polygons = readKmlPolygons(await file.text());
+    if (!polygons.length) { setMapNote(t.kmlEmpty); return; }
+    setMapNote("");
+    onChange({ ...pack, shapes: [...pack.shapes, ...polygons.map((corners): LandShape => ({ id: crypto.randomUUID(), name: selectedId ? shapeName(selectedId) : file.name.replace(/\.kml$/i, ""), corners, method: "imported", savedAt: today, ...(selectedId ? { parcelId: selectedId } : {}) }))] });
+    focusOn(polygons.flat());
+  };
+
+  const keepOverlay = (next: Overlay) => {
+    setOverlay(next);
+    if (!pack.invented) storeOverlay({ name: next.name, image: next.image, corners: next.corners, opacity: next.opacity }).catch(() => setMapNote(t.storageFailed));
+  };
+  const addOverlay = async (file: File) => {
+    const picture = await createImageBitmap(file).catch(() => null);
+    if (!picture || !view.current) { setMapNote(t.mapUnavailable); return; }
+    const [northWest, northEast, , southWest] = view.current;
+    const ratio = picture.width / picture.height;
+    picture.close();
+    const [longitude, latitude] = centreOf(view.current);
+    const shrink = Math.cos((latitude * Math.PI) / 180);
+    const halfHeight = Math.min((northWest[1] - southWest[1]) * 0.35, ((northEast[0] - northWest[0]) * shrink * 0.35) / ratio);
+    const halfWidth = (halfHeight * ratio) / shrink;
+    keepOverlay({ name: file.name, image: file, url: URL.createObjectURL(file), opacity: 0.6, moving: true, corners: [[longitude - halfWidth, latitude + halfHeight], [longitude + halfWidth, latitude + halfHeight], [longitude + halfWidth, latitude - halfHeight], [longitude - halfWidth, latitude - halfHeight]] });
+  };
+
+  const release = releaseIndex === null ? undefined : releases?.[releaseIndex];
+  const pictureDay = release?.date ?? today;
+  const then = selected && recordOn(pack.events, selected.id, pictureDay);
+  const step = (change: number) => { if (!releases?.length) return; const next = (releaseIndex ?? releases.length) + change; setReleaseIndex(next >= releases.length ? null : Math.max(0, next)); };
+  const due = dueCount(pack, today);
+  const openFindings = pack.findings.filter((item) => !item.settled).length;
+  const counts: Partial<Record<Tab, number>> = { cases: due, findings: openFindings };
+  const common = { pack, t, today, onParcel: (id: string) => select(id, true) };
+  const loose = pack.shapes.filter((shape) => !shape.parcelId);
+
+  return (
+    <>
+      <div className="land-tabs" role="group" aria-label={t.title}>
+        {(["map", "cases", "findings", "history", "papers"] as const).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{t.tabs[key]}{counts[key] ? <span className="land-count">{counts[key]}</span> : null}</button>)}
+      </div>
+
+      <div className="land-work" hidden={tab !== "map"}>
+        <aside className="tile land-list">
+          <input type="search" value={filter.search} onChange={(event) => setFilter({ ...filter, search: event.target.value })} placeholder={t.search} aria-label={t.search} />
+          <div className="land-filters">
+            <select aria-label={t.allPlaces} value={filter.placeId} onChange={(event) => setFilter({ ...filter, placeId: event.target.value })}><option value="">{t.allPlaces}</option>{pack.places.map((place) => <option key={place.id} value={place.id}>{placeName(place.id)}</option>)}</select>
+            <select aria-label={t.allStatuses} value={filter.status} onChange={(event) => setFilter({ ...filter, status: event.target.value as ParcelStatus | "" })}><option value="">{t.allStatuses}</option>{parcelStatuses.map((status) => <option key={status} value={status}>{t.status[status]}</option>)}</select>
+          </div>
+          <p className="land-muted" role="status">{parcels.length ? `${parcels.length} ${t.plots}` : t.noPlots}</p>
+          <ul>{parcels.map((parcel) => (
+            <li key={parcel.id}><button type="button" aria-pressed={parcel.id === selectedId} onClick={() => select(parcel.id, true)}>
+              <span><b>{parcel.plot}</b> <small>{placeName(parcel.placeId)}{parcel.localName ? ` · ${parcel.localName}` : ""}</small></span>
+              <span className="land-marks">{parcel.pin && <i title={t.pinned} aria-label={t.pinned}>◎</i>}{drawnIds.has(parcel.id) && <i title={t.drawnMark} aria-label={t.drawnMark}>⬠</i>}<em className={`land-dot land-${parcel.status}`} title={t.status[parcel.status]} aria-label={t.status[parcel.status]} /></span>
+            </button></li>
+          ))}</ul>
+        </aside>
+
+        <div className="land-main" ref={top}>
+          <div className="tile land-stage">
+            <LandMap t={t} parcels={parcels} shapes={draft?.shapeId ? pack.shapes.filter((shape) => shape.id !== draft.shapeId) : pack.shapes} selectedId={selectedId} centre={firstPlace?.centre ?? [85.1376, 25.5941]} focus={focus} tiles={release?.tiles}
+              draft={draft?.corners ?? null} overlay={overlay} onSelect={(id) => select(id)} onDraft={(corners) => setDraft((old) => old && { ...old, corners })}
+              onOverlayCorners={(corners) => overlay && keepOverlay({ ...overlay, corners })} onView={(corners) => { view.current = corners; }} />
+            <div className="land-time">
+              <button type="button" className="chip" onClick={() => step(-1)} disabled={!releases?.length || releaseIndex === 0} aria-label={t.older}>‹</button>
+              <label><span>{t.date}: <b>{release?.date ?? t.now}</b></span><input type="range" min={0} max={releases?.length ?? 0} value={releaseIndex ?? releases?.length ?? 0} disabled={!releases?.length} onChange={(event) => { const next = Number(event.target.value); setReleaseIndex(next === releases?.length ? null : next); }} /></label>
+              <button type="button" className="chip" onClick={() => step(1)} disabled={releaseIndex === null} aria-label={t.newer}>›</button>
+            </div>
+            {selected && <p className="land-then"><b>{t.onThisDay} ({t.plot} {selected.plot}):</b> {then?.latest ? <>{then.holder && <>{t.holderThen}: {then.holder.name}. </>}{t.latestThen}: {then.latest.title} ({then.latest.date}).</> : t.nothingThen}</p>}
+            <p className="land-muted">{releases?.length === 0 ? t.noDates : t.dateHelp}</p>
+          </div>
+
+          {draft ? (
+            <div className="tile land-draft">
+              <h2>{t.draw}</h2>
+              <label>{t.drawFor} <select value={draft.parcelId ?? ""} onChange={(event) => setDraft({ ...draft, parcelId: event.target.value || undefined })}><option value="">{t.drawNew}</option>{pack.parcels.map((parcel) => <option key={parcel.id} value={parcel.id}>{placeName(parcel.placeId)} {parcel.plot}</option>)}</select></label>
+              <p>{t.drawHelp} <b>{draft.corners.length}</b> {t.corners}.</p>
+              <Measurement corners={draft.corners} katthaDismil={pack.katthaDismil} t={t} />
+              {sidesCross(draft.corners) && <p className="land-over" role="alert">{t.cross}</p>}
+              {walkNote && <p role="status">{walkNote}</p>}
+              <div className="land-actions">
+                <button type="button" className="cta" disabled={draft.corners.length < 3 || sidesCross(draft.corners)} onClick={saveDraft}>{t.saveShape}</button>
+                <button type="button" className="chip" disabled={!draft.corners.length} onClick={() => setDraft({ ...draft, corners: draft.corners.slice(0, -1) })}>{t.undo}</button>
+                <button type="button" className="chip" onClick={addStandingPoint}>{t.walk}</button>
+                <button type="button" className="chip" onClick={() => setDraft(null)}>{t.cancel}</button>
+              </div>
+            </div>
+          ) : (
+            <div className="tile land-tools">
+              <div className="land-actions">
+                <button type="button" className="cta" onClick={() => beginDraw(selectedId)}>{t.draw}</button>
+                <button type="button" className="chip" onClick={() => download("my-land.kml", toKml(pack, pack.shapes), "application/vnd.google-earth.kml+xml")}>{t.kmlAll}</button>
+                <FileButton label={t.importKml} accept=".kml" onFile={(file) => void importKml(file)} />
+                {!overlay && <FileButton label={t.overlay} accept="image/*" onFile={(file) => void addOverlay(file)} />}
+              </div>
+              {mapNote && <p role="status">{mapNote}</p>}
+              {overlay && (
+                <div className="land-overlay">
+                  <p><b>{overlay.name}</b></p>
+                  {overlay.moving && <p className="land-muted">{t.overlayHelp}</p>}
+                  <label>{t.overlayOpacity} <input type="range" min={0.1} max={1} step={0.05} value={overlay.opacity} onChange={(event) => keepOverlay({ ...overlay, opacity: Number(event.target.value) })} /></label>
+                  <div className="land-actions">
+                    <button type="button" className="chip" onClick={() => setOverlay({ ...overlay, moving: !overlay.moving })}>{overlay.moving ? t.overlayDone : t.overlayMove}</button>
+                    <button type="button" className="chip" onClick={() => { setOverlay(null); removeStoredOverlay().catch(() => undefined); }}>{t.overlayRemove}</button>
+                  </div>
+                </div>
+              )}
+              {loose.map((shape) => (
+                <div key={shape.id} className="land-shape">
+                  <p><b>{shape.name}</b> <span className="land-muted">{shape.savedAt}</span></p>
+                  <Measurement corners={shape.corners} katthaDismil={pack.katthaDismil} t={t} />
+                  <div className="land-actions"><button type="button" className="chip" onClick={() => focusOn(shape.corners)}>{t.showOnMap}</button><button type="button" className="chip" onClick={() => beginDraw(undefined, shape)}>{t.edit}</button><button type="button" className="chip" onClick={() => deleteShape(shape)}>{t.delete}</button></div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="tile" ref={detail}>
+            {selected
+              ? <ParcelDetail pack={pack} parcel={selected} t={t} locale={locale} onFocus={() => { focusOn(parcelPoints(selected.id)); showMap(); }} onDraw={() => beginDraw(selected.id)} onEdit={(shape) => beginDraw(selected.id, shape)} onDelete={deleteShape} onKml={() => download(`plot-${selected.plot.replace(/\W+/g, "-")}.kml`, toKml(pack, pack.shapes, [selected.id]), "application/vnd.google-earth.kml+xml")} onTab={setTab} />
+              : <p className="land-muted">{t.choose}</p>}
+          </div>
+        </div>
+      </div>
+
+      {tab === "cases" && <CasesTab {...common} onCheck={(id, check) => onChange({ ...pack, cases: pack.cases.map((item) => (item.id === id ? { ...item, checks: [...item.checks, check] } : item)) })} />}
+      {tab === "findings" && <FindingsTab {...common} onSettle={(id, note) => onChange({ ...pack, findings: pack.findings.map((item) => (item.id === id ? { ...item, settled: note ? { date: today, note } : undefined } : item)) })} />}
+      {tab === "history" && <HistoryTab {...common} />}
+      {tab === "papers" && <PapersTab {...common} />}
+    </>
+  );
+}

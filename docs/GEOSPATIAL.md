@@ -28,7 +28,7 @@ Phase 16B applies the same narrow, idempotent correction only to the exact forme
 
 ## Future integration boundary
 
-Only this path exists today:
+In the case workspace, only this path exists today:
 
 ```text
 SyntheticParcelGeometryProvider → normalized ParcelGeometry
@@ -41,6 +41,10 @@ GovernmentAdapter → CadastralParcelProvider → normalized ParcelGeometry
 ```
 
 No government provider, BhuNaksha data, real cadastral geometry, satellite analysis, ownership inference, possession conclusion, or encroachment determination is implemented.
+
+## My Land map
+
+`/land` is separate from the case workspace. It shows Esri World Imagery and dated Wayback releases in MapLibre. People draw, walk or import their own boundaries, and the browser works out the area with `@turf/area`. A drawn boundary never changes a recorded area. The release date is when Esri published the picture, and the picture itself can be older.
 
 ## Citizen safety wording
 

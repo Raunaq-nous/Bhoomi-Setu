@@ -13,6 +13,18 @@ Run `python3 -m http.server` in this folder and open `studio/`. `node studio/che
 and there is a short film in `studio/film/film.mp4`. Its two cases, an orchard and a shop, are invented. The Next.js app
 below is unchanged. The screens before this change are on the `classic-ui` branch.
 
+## My Land
+
+`/land` opens a land file about real plots in your own browser. Nothing is uploaded, and the copy it keeps stays in that browser.
+
+- Every plot shows what each paper says about its area, holder and boundaries, with a link to the paper.
+- The map shows satellite pictures with a date slider for older releases. You can draw a boundary by clicking, dragging or walking it, lay a scanned survey map on top, and measure in dismil, acre and bigha-kattha-dhur.
+- Pins and boundaries go to Google Earth and back as KML.
+- Cases list where to look them up and keep a dated log of what you found. The page does not search court or government sites itself.
+
+The file is JSON in the shape set by `src/land/pack.ts`, and `src/land/example-pack.ts` is an invented one to copy.
+`private/` and `*.landpack.json` are ignored by git, so keep real files there. The limits are in [docs/SAFETY.md](docs/SAFETY.md).
+
 ## Provenance
 
 Bhoomi Setu extends Bhoomi Setu (github.com/Haus-Nous/bhoomi-check), an
