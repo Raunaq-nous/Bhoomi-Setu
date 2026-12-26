@@ -9,11 +9,17 @@ import { centreOf, readKmlPolygons, sidesCross, toKml } from "@/land/measure";
 import { parcelStatuses, readLandPack, type LandPack, type LandShape, type ParcelStatus, type Position } from "@/land/pack";
 import { filterParcels, recordOn } from "@/land/records";
 import { clearStored, loadStoredOverlay, loadStoredPack, removeStoredOverlay, storeOverlay, storePack } from "@/land/storage";
+import { packInZip, isZip } from "@/land/documents";
+import { carryOver, parcelSpots } from "@/land/ask";
+import { highlightFeatures, linesOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
+import { AskTab, type MapTarget } from "@/components/land/ask-tab";
+import { PapersProvider, Report } from "@/components/land/papers";
+import { PlotsToScale } from "@/components/land/plots-to-scale";
 import { LandMap } from "@/components/land/land-map";
 import { dueCount, Measurement, ParcelDetail } from "@/components/land/parcel-detail";
 import { CasesTab, FindingsTab, HistoryTab, PapersTab } from "@/components/land/land-tabs";
 
-type Tab = "map" | "cases" | "findings" | "history" | "papers";
+type Tab = "map" | "ask" | "cases" | "findings" | "history" | "papers";
 type Draft = { corners: Position[]; parcelId?: string; shapeId?: string; walked: boolean };
 type Overlay = { name: string; image: Blob; url: string; corners: Position[]; opacity: number; moving: boolean };
 
@@ -40,6 +46,7 @@ export function LandHome() {
   const [pack, setPack] = useState<LandPack | null>(null);
   const [opening, setOpening] = useState(true);
   const [problem, setProblem] = useState<{ text: string; list: string[] } | null>(null);
+  const [incoming, setIncoming] = useState<File | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -56,11 +63,15 @@ export function LandHome() {
   };
 
   const openFile = async (file: File) => {
-    const result = readLandPack(await file.text());
+    const zip = isZip(file);
+    const contents = zip ? await packInZip(file).catch(() => undefined) : await file.text();
+    if (zip && contents === undefined && pack) { setProblem(null); setIncoming(file); return; }
+    const result = readLandPack(contents ?? "");
     if (!result.ok) { setProblem({ text: result.reason === "not-json" ? t.notJson : result.reason === "aadhaar" ? t.aadhaar : t.invalid, list: result.problems }); return; }
     if (pack && !pack.invented && !window.confirm(t.replaceAsk)) return;
     setProblem(null);
-    keep(result.pack);
+    keep(pack && !pack.invented ? carryOver(pack, result.pack) : result.pack);
+    if (zip) setIncoming(file);
     // Ask the browser not to clear this file when the phone runs low on space.
     void navigator.storage?.persist?.().catch(() => undefined);
   };
@@ -71,6 +82,7 @@ export function LandHome() {
       await clearStored().catch(() => undefined);
     }
     setProblem(null);
+    setIncoming(null);
     setPack(null);
   };
 
@@ -84,7 +96,7 @@ export function LandHome() {
           <h1>{t.title}</h1>
           <p>{t.intro}</p>
           <div className="land-actions">
-            <FileButton label={t.open} accept=".json,application/json" className="cta" onFile={(file) => void openFile(file)} />
+            <FileButton label={t.open} accept=".json,application/json,.zip,application/zip" className="cta" onFile={(file) => void openFile(file)} />
             <button type="button" className="chip" onClick={() => { setProblem(null); setPack(examplePack); }}>{t.example}</button>
           </div>
           {warning}
@@ -102,13 +114,16 @@ export function LandHome() {
           <p className="land-muted">{pack.invented ? t.exampleNotice : `${t.prepared} ${pack.preparedOn}. ${t.yours}`} {t.notLegal}</p>
         </div>
         <div className="land-actions">
-          <button type="button" className="chip" onClick={() => download(`my-land-${localDay()}.landpack.json`, JSON.stringify(pack, null, 1), "application/json")}>{t.save}</button>
-          <FileButton label={t.open} accept=".json,application/json" onFile={(file) => void openFile(file)} />
+          <button type="button" className="chip" onClick={() => download(`my-land-${localDay()}.landpack.json`, JSON.stringify(pack), "application/json")}>{t.save}</button>
+          <FileButton label={t.open} accept=".json,application/json,.zip,application/zip" onFile={(file) => void openFile(file)} />
           <button type="button" className="chip" onClick={() => void remove()}>{pack.invented ? t.closeExample : t.remove}</button>
         </div>
       </header>
       {warning}
-      <LandWorkspace key={`${pack.title}|${pack.preparedOn}`} pack={pack} onChange={keep} />
+      <PapersProvider key={pack.title} pack={pack} today={localDay()} t={t} incoming={incoming}>
+        {incoming && <Report />}
+        <LandWorkspace key={`${pack.title}|${pack.preparedOn}`} pack={pack} onChange={keep} />
+      </PapersProvider>
     </section>
   );
 }
@@ -121,7 +136,13 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   const [filter, setFilter] = useState<{ search: string; placeId: string; status: ParcelStatus | "" }>({ search: "", placeId: "", status: "" });
   const firstPlace = pack.places.find((place) => place.centre);
   const [selectedId, setSelectedId] = useState<string | undefined>();
+  const surveys = new Set(pack.sheets.map((sheet) => sheet.survey));
+  const [mapKind, setMapKind] = useState<MapKind>(surveys.has("revisional") ? "revisional" : "satellite");
+  const [paper, setPaper] = useState(0);
+  const [highlight, setHighlight] = useState(pack.highlights.length ? "all" : "");
   const [focus, setFocus] = useState<{ points: Position[]; key: number } | undefined>(() => {
+    const marked = linesOf(pack, "all").flatMap((line) => ringsOn(line, "revisional").flat());
+    if (marked.length) return { points: marked, key: 0 };
     const placeId = pack.parcels.find((parcel) => parcel.pin)?.placeId;
     const points = pack.parcels.flatMap((parcel) => (parcel.pin && parcel.placeId === placeId ? [parcel.pin.position] : []));
     return points.length ? { points, key: 0 } : undefined;
@@ -138,6 +159,18 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
 
   const parcels = useMemo(() => filterParcels(pack, filter), [pack, filter]);
   const selected = pack.parcels.find((parcel) => parcel.id === selectedId);
+  const lines = useMemo(() => linesOf(pack, highlight), [pack, highlight]);
+  const highlights = useMemo(() => highlightFeatures(lines, mapKind, { oldNumber: t.oldNumber, newNumber: t.newNumber }, selectedId), [lines, mapKind, selectedId, t]);
+  const sheet = useMemo(() => sheetFeatures(pack.sheets.filter((item) => item.survey === mapKind)), [pack.sheets, mapKind]);
+  const mapPins = useMemo(() => (highlight ? parcels.filter((parcel) => parcel.id === selectedId && !lines.some((line) => line.parcelId === parcel.id)) : parcels), [parcels, highlight, selectedId, lines]);
+  // One outline per plot is enough: the one from the survey on screen. With a highlight on, only the chosen plot keeps its own.
+  const mapShapes = useMemo(() => pack.shapes.filter((shape) => !shape.survey || ((shape.survey.map ?? mapKind) === (mapKind === "cadastral" ? "cadastral" : "revisional") && (!highlight || shape.parcelId === selectedId)) || (!highlight && mapKind === "satellite")), [pack.shapes, mapKind, highlight, selectedId]);
+  const villages = useMemo(() => pack.places.flatMap((place) => {
+    const points = pack.parcels.flatMap((parcel) => (parcel.placeId === place.id && parcel.pin ? [parcel.pin.position] : []));
+    const count = pack.parcels.filter((parcel) => parcel.placeId === place.id).length;
+    return points.length || place.centre ? [{ id: place.id, label: `${locale === "hi" ? place.nameHi ?? place.name : place.name} · ${count}`, points: points.length ? points : [place.centre!] }] : [];
+  }), [pack.places, pack.parcels, locale]);
+  const allLand = `${pack.title} · ${pack.parcels.length}`;
   const drawnIds = useMemo(() => new Set(pack.shapes.filter((shape) => !shape.survey).map((shape) => shape.parcelId)), [pack.shapes]);
   const placeName = (id: string) => { const place = pack.places.find((item) => item.id === id); return place ? (locale === "hi" ? place.nameHi ?? place.name : place.name) : ""; };
 
@@ -159,10 +192,17 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   const overlayUrl = overlay?.url;
   useEffect(() => () => { if (overlayUrl) URL.revokeObjectURL(overlayUrl); }, [overlayUrl]);
 
-  const parcelPoints = (id: string): Position[] => {
-    const corners = pack.shapes.filter((shape) => shape.parcelId === id).flatMap((shape) => shape.corners);
-    const pin = pack.parcels.find((parcel) => parcel.id === id)?.pin?.position;
-    return corners.length ? corners : pin ? [pin] : [];
+  /** Where to look for a plot on a given map: its outline there, then its printed number, then its pin. */
+  const parcelPoints = (id: string, map: MapKind = mapKind): Position[] => {
+    const parcel = pack.parcels.find((item) => item.id === id);
+    const own = pack.shapes.filter((shape) => shape.parcelId === id);
+    const onMap = own.filter((shape) => !shape.survey || shape.survey.map === map).flatMap((shape) => shape.corners);
+    if (onMap.length) return onMap;
+    const marked = linesOf(pack, "all").filter((line) => line.parcelId === id).flatMap((line) => ringsOn(line, map).flat());
+    if (marked.length) return marked;
+    const printed = parcel && map !== "satellite" ? parcelSpots(pack, parcel, map).map((spot) => spot.position) : [];
+    const corners = own.flatMap((shape) => shape.corners);
+    return printed.length ? printed : corners.length ? corners : parcel?.pin ? [parcel.pin.position] : [];
   };
   const focusOn = (points: Position[]) => { if (points.length) setFocus((old) => ({ points, key: (old?.key ?? 0) + 1 })); };
   const select = (id: string, scroll = false) => {
@@ -174,6 +214,14 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
     if (scroll && window.matchMedia("(max-width: 900px)").matches) setTimeout(() => detail.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
 
+  const goTo = ({ parcelId, map, position }: MapTarget) => {
+    setMapKind(map);
+    setTab("map");
+    if (parcelId) setSelectedId(parcelId);
+    focusOn(position ? [position] : parcelId ? parcelPoints(parcelId, map) : []);
+    setTimeout(showMap, 50);
+  };
+  const chooseHighlight = (id: string) => { setHighlight(id); setSelectedId(undefined); focusOn(linesOf(pack, id).flatMap((line) => ringsOn(line, mapKind).flat())); };
   const showMap = () => top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   const beginDraw = (parcelId?: string, shape?: LandShape) => {
     setWalkNote("");
@@ -239,7 +287,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   return (
     <>
       <div className="land-tabs" role="group" aria-label={t.title}>
-        {(["map", "cases", "findings", "history", "papers"] as const).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{t.tabs[key]}{counts[key] ? <span className="land-count">{counts[key]}</span> : null}</button>)}
+        {(["map", "ask", "cases", "findings", "history", "papers"] as const).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{t.tabs[key]}{counts[key] ? <span className="land-count">{counts[key]}</span> : null}</button>)}
       </div>
 
       <div className="land-work" hidden={tab !== "map"}>
@@ -260,9 +308,16 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
 
         <div className="land-main" ref={top}>
           <div className="tile land-stage">
-            <LandMap t={t} parcels={parcels} shapes={draft?.shapeId ? pack.shapes.filter((shape) => shape.id !== draft.shapeId) : pack.shapes} selectedId={selectedId} centre={firstPlace?.centre ?? [85.1376, 25.5941]} focus={focus} tiles={release?.tiles}
+            <div className="land-map-kind">
+              <div className="land-segment" role="group" aria-label={t.mapKind}>{(["revisional", "cadastral", "satellite"] as const).map((kind) => <button key={kind} type="button" aria-pressed={mapKind === kind} disabled={kind !== "satellite" && !surveys.has(kind)} title={kind !== "satellite" && !surveys.has(kind) ? t.noSheet : undefined} onClick={() => setMapKind(kind)}>{t.mapKinds[kind]}</button>)}</div>
+              {pack.highlights.length > 0 && <label>{t.highlight} <select value={highlight} onChange={(event) => chooseHighlight(event.target.value)}><option value="">{t.highlightNone}</option><option value="all">{t.highlightAll}</option>{pack.highlights.map((group) => <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>}
+              {mapKind !== "satellite" && <label>{t.paperTint} <input type="range" min={0} max={1} step={0.05} value={paper} onChange={(event) => setPaper(Number(event.target.value))} /></label>}
+            </div>
+            <LandMap t={t} parcels={mapPins} sheet={sheet} paper={mapKind === "satellite" ? 0 : paper} highlights={highlights} villages={villages} allLand={allLand} shapes={draft?.shapeId ? mapShapes.filter((shape) => shape.id !== draft.shapeId) : mapShapes} selectedId={selectedId} centre={firstPlace?.centre ?? [85.1376, 25.5941]} focus={focus} tiles={release?.tiles}
               draft={draft?.corners ?? null} overlay={overlay} onSelect={(id) => select(id)} onDraft={(corners) => setDraft((old) => old && { ...old, corners })}
               onOverlayCorners={(corners) => overlay && keepOverlay({ ...overlay, corners })} onView={(corners) => { view.current = corners; }} />
+            {highlight && <><ul className="land-legend">{parcelStatuses.filter((status) => lines.some((line) => line.status === status)).map((status) => <li key={status}><em className={`land-dot land-${status}`} /> {t.status[status]} ({new Set(lines.filter((line) => line.status === status).map((line) => line.parcelId)).size})</li>)}</ul><p className="land-muted">{t.highlightHelp}</p></>}
+            {mapKind !== "satellite" && <p className="land-muted">{t.sheetNote}</p>}
             <div className="land-time">
               <button type="button" className="chip" onClick={() => step(-1)} disabled={!releases?.length || releaseIndex === 0} aria-label={t.older}>‹</button>
               <label><span>{t.date}: <b>{release?.date ?? t.now}</b></span><input type="range" min={0} max={releases?.length ?? 0} value={releaseIndex ?? releases?.length ?? 0} disabled={!releases?.length} onChange={(event) => { const next = Number(event.target.value); setReleaseIndex(next === releases?.length ? null : next); }} /></label>
@@ -319,12 +374,14 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
 
           <div className="tile" ref={detail}>
             {selected
-              ? <ParcelDetail pack={pack} parcel={selected} t={t} locale={locale} onFocus={() => { focusOn(parcelPoints(selected.id)); showMap(); }} onDraw={() => beginDraw(selected.id)} onEdit={(shape) => beginDraw(selected.id, shape)} onDelete={deleteShape} onKml={() => download(`plot-${selected.plot.replace(/\W+/g, "-")}.kml`, toKml(pack, pack.shapes, [selected.id]), "application/vnd.google-earth.kml+xml")} onTab={setTab} />
+              ? <ParcelDetail pack={pack} parcel={selected} t={t} locale={locale} onFocus={() => { focusOn(parcelPoints(selected.id)); showMap(); }} onDraw={() => beginDraw(selected.id)} onEdit={(shape) => beginDraw(selected.id, shape)} onDelete={deleteShape} onKml={() => download(`plot-${selected.plot.replace(/\W+/g, "-")}.kml`, toKml(pack, pack.shapes, [selected.id]), "application/vnd.google-earth.kml+xml")} onTab={setTab} onMap={goTo} onChange={onChange} today={today} />
               : <p className="land-muted">{t.choose}</p>}
           </div>
+          {lines.length > 0 && <PlotsToScale pack={pack} lines={lines} selectedId={selectedId} t={t} onSelect={(id) => { select(id); showMap(); }} />}
         </div>
       </div>
 
+      {tab === "ask" && <AskTab pack={pack} t={t} today={today} onChange={onChange} onParcel={(id) => select(id, true)} onMap={goTo} />}
       {tab === "cases" && <CasesTab {...common} onCheck={(id, check) => onChange({ ...pack, cases: pack.cases.map((item) => (item.id === id ? { ...item, checks: [...item.checks, check] } : item)) })} />}
       {tab === "findings" && <FindingsTab {...common} onSettle={(id, note) => onChange({ ...pack, findings: pack.findings.map((item) => (item.id === id ? { ...item, settled: note ? { date: today, note } : undefined } : item)) })} />}
       {tab === "history" && <HistoryTab {...common} />}

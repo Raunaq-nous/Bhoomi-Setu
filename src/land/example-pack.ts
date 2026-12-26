@@ -32,7 +32,7 @@ export const examplePack: LandPack = landPackSchema.parse({
       notes: [],
     },
     {
-      id: "demo-102", placeId: "namakpur", plot: "102", khata: "DEMO-12", oldPlots: ["45"], status: "part-sold",
+      id: "demo-102", placeId: "namakpur", plot: "102", khata: "DEMO-12", oldPlots: ["145"], status: "part-sold",
       recordedHolder: { name: "Demo Asha and Demo Meera", sourceIds: ["khatiyan"] }, declaredBy: ["Demo Meera"],
       areas: [
         { kind: "recorded", label: "Khatiyan", dismil: 60, sourceIds: ["khatiyan"] },
@@ -59,6 +59,20 @@ export const examplePack: LandPack = landPackSchema.parse({
   ],
   findings: [
     { id: "f1", priority: "first", title: "Plot 101 is declared at 44 dismil and recorded at 40", detail: "The form is 4 dismil over the khatiyan.", action: "Measure the plot, then correct the form or ask for the record to be checked.", parcelIds: ["demo-101"], sourceIds: ["khatiyan", "form"] },
+  ],
+  sheets: [
+    { id: "cs", placeId: "namakpur", survey: "cadastral", title: "Demo first survey sheet", origin: [69.799, 23.949], lines: [[0, 600, 3000, 0], [0, 1200, 3000, 0], [0, 2200, 3000, 0], [600, 0, 0, 2600], [1500, 0, 0, 2600], [2700, 0, 0, 2600]], labels: [[1000, 900, "44"], [2100, 1700, "145"], [1000, 1700, "151"]], sourceIds: ["old-map"] },
+    { id: "rs", placeId: "namakpur", survey: "revisional", title: "Demo later survey sheet", origin: [69.799, 23.949], lines: [[0, 700, 3000, 0], [0, 1200, 3000, 0], [0, 2200, 3000, 0], [700, 0, 0, 2600], [1300, 0, 0, 2600], [2700, 0, 0, 2600]], labels: [[1000, 950, "101"], [2000, 1700, "102"]], sourceIds: ["old-map"] },
+  ],
+  highlights: [
+    {
+      id: "asha", title: "Demo Asha and Demo Meera, partition of 1991", detail: "Three lines of the invented partition paper.", sourceIds: ["partition"],
+      items: [
+        { parcelId: "demo-101", label: "Old 44", dismil: 37.5, oldPlots: ["44"], nowPlots: ["101"], old: [[[69.7996, 23.9496], [69.8005, 23.9496], [69.8005, 23.9502], [69.7996, 23.9502]]], now: [[[69.7997, 23.9497], [69.8003, 23.9497], [69.8003, 23.9502], [69.7997, 23.9502]]], sourceIds: ["partition"] },
+        { parcelId: "demo-102", label: "Old 145", dismil: 60, oldPlots: ["145"], nowPlots: ["102"], old: [[[69.8005, 23.9502], [69.8017, 23.9502], [69.8017, 23.9512], [69.8005, 23.9512]]], now: [[[69.8003, 23.9502], [69.8017, 23.9502], [69.8017, 23.9512], [69.8003, 23.9512]]], sourceIds: ["partition"] },
+        { parcelId: "demo-old-51", label: "Old 51", dismil: 9.4, oldPlots: ["51"], note: "This number is on neither demo sheet.", sourceIds: ["partition"] },
+      ],
+    },
   ],
   shapes: [{ id: "s1", parcelId: "demo-101", name: "Namakpur 101", corners: [[69.7998, 23.9498], [69.8002, 23.9498], [69.8002, 23.9502], [69.7998, 23.9502]], method: "drawn", savedAt: "2026-01-15" }],
 });

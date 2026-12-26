@@ -22,6 +22,14 @@ type Props = {
   tiles?: string;
   draft: Position[] | null;
   overlay: MapOverlay | null;
+  /** Official survey lines and numbers for the chosen map, already placed. */
+  sheet: { lines: GeoJSON.FeatureCollection; labels: GeoJSON.FeatureCollection };
+  /** 0 shows the satellite picture, 1 shows plain paper. */
+  paper: number;
+  highlights: GeoJSON.FeatureCollection;
+  /** Shown in place of the villages when they are too close together to tell apart. */
+  allLand: string;
+  villages: { id: string; label: string; points: Position[] }[];
   onSelect: (parcelId: string) => void;
   onDraft: (corners: Position[]) => void;
   onOverlayCorners: (corners: Position[]) => void;
@@ -35,6 +43,10 @@ const shapeFeatures = (shapes: LandShape[], selectedId?: string) =>
 
 const draftFeatures = (corners: Position[]) =>
   collection(corners.length < 2 ? [] : [{ type: "Feature", properties: {}, geometry: corners.length === 2 ? { type: "LineString", coordinates: corners } : { type: "Polygon", coordinates: [closeRing(corners)] } }]);
+
+const FAR = 11.5;
+const INDIA: Position = [82.5, 22.5];
+const statusColour = ["match", ["get", "status"], "held", "#7DC242", "part-sold", "#F2A23A", "sold", "#E5483B", "unclear", "#D9E33B", "#8FD3FF"] as unknown as string;
 
 const pinElement = (label: string, chosen: boolean, status: string) => {
   const element = document.createElement("button");
@@ -52,13 +64,14 @@ const handleElement = (label: string, kind: string) => {
 };
 
 export function LandMap(props: Props) {
-  const { t, parcels, shapes, selectedId, focus, tiles, draft, overlay, centre } = props;
+  const { t, parcels, shapes, selectedId, focus, tiles, draft, overlay, centre, sheet, paper, highlights, villages, allLand } = props;
   const container = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   const start = useRef({ centre, focus });
   const [loaded, setLoaded] = useState<{ map: MapLibreMap; library: Library } | null>(null);
   const [failed, setFailed] = useState(false);
   const [tilesFailed, setTilesFailed] = useState(false);
+  const [distance, setDistance] = useState<"" | " far" | " far space">("");
 
   useEffect(() => { latest.current = props; });
 
@@ -77,7 +90,11 @@ export function LandMap(props: Props) {
           maxZoom: 21,
           style: {
             version: 8,
+            projection: { type: "globe" },
             sources: {
+              "sheet-lines": { type: "geojson", data: collection([]) },
+              "sheet-labels": { type: "geojson", data: collection([]) },
+              highlights: { type: "geojson", data: collection([]) },
               imagery: { type: "raster", tiles: [CURRENT_IMAGERY_TILES], tileSize: 256, maxzoom: 19, attribution: IMAGERY_CREDIT },
               shapes: { type: "geojson", data: collection([]) },
               draft: { type: "geojson", data: collection([]) },
@@ -85,9 +102,17 @@ export function LandMap(props: Props) {
             layers: [
               { id: "ground", type: "background", paint: { "background-color": "#59604f" } },
               { id: "imagery", type: "raster", source: "imagery" },
+              { id: "paper", type: "background", paint: { "background-color": "#F4EFE2", "background-opacity": 0 } },
               { id: "shape-fill", type: "fill", source: "shapes", paint: { "fill-color": ["case", ["get", "survey"], "#FFD75E", "#C9F31D"], "fill-opacity": ["case", ["get", "chosen"], 0.35, 0.15] } },
               { id: "shape-line", type: "line", source: "shapes", filter: ["!", ["get", "survey"]], paint: { "line-color": "#C9F31D", "line-width": ["case", ["get", "chosen"], 4, 2] } },
               { id: "survey-line", type: "line", source: "shapes", filter: ["get", "survey"], paint: { "line-color": "#FFD75E", "line-dasharray": [2, 1.2], "line-width": ["case", ["get", "chosen"], 4, 2] } },
+              { id: "high-fill", type: "fill", source: "highlights", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": statusColour, "fill-opacity": ["case", ["get", "chosen"], 0.75, ["get", "own"], 0.5, 0.3] } },
+              { id: "sheet-casing", type: "line", source: "sheet-lines", minzoom: 11, paint: { "line-color": "#10130f", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 18, 4], "line-opacity": 0.55 } },
+              { id: "sheet-line", type: "line", source: "sheet-lines", minzoom: 11, paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.4, 18, 1.8] } },
+              { id: "high-line", type: "line", source: "highlights", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["case", ["get", "chosen"], "#ffffff", statusColour], "line-width": ["case", ["get", "chosen"], 5, 2.5] } },
+              { id: "high-spot", type: "circle", source: "highlights", minzoom: FAR, filter: ["has", "spot"], paint: { "circle-color": statusColour, "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 4, 16, 8], "circle-stroke-color": "#1C1E1C", "circle-stroke-width": 1.5 } },
+              { id: "sheet-label", type: "symbol", source: "sheet-labels", minzoom: 15.5, layout: { "text-field": ["get", "label"], "text-size": ["interpolate", ["linear"], ["zoom"], 15.5, 9, 18, 14], "text-padding": 1 }, paint: { "text-color": "#ffffff", "text-halo-color": "#10130f", "text-halo-width": 1.4 } },
+              { id: "high-label", type: "symbol", source: "highlights", minzoom: 13.5, filter: ["==", ["geometry-type"], "Point"], layout: { "text-field": ["get", "label"], "text-size": ["interpolate", ["linear"], ["zoom"], 13.5, 11, 18, 17], "text-padding": 1 }, paint: { "text-color": "#1C1E1C", "text-halo-color": statusColour, "text-halo-width": 3 } },
               { id: "draft-fill", type: "fill", source: "draft", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#ffffff", "fill-opacity": 0.25 } },
               { id: "draft-line", type: "line", source: "draft", paint: { "line-color": "#ffffff", "line-width": 3 } },
             ],
@@ -99,7 +124,7 @@ export function LandMap(props: Props) {
         instance.on("click", (event) => {
           const { draft: corners, onDraft, onSelect } = latest.current;
           if (corners) { onDraft([...corners, [event.lngLat.lng, event.lngLat.lat]]); return; }
-          const parcelId = instance.queryRenderedFeatures(event.point, { layers: ["shape-fill"] })[0]?.properties.parcelId;
+          const parcelId = instance.queryRenderedFeatures(event.point, { layers: ["high-spot", "high-label", "high-fill", "shape-fill"] }).find((feature) => feature.properties.parcelId)?.properties.parcelId;
           if (parcelId) onSelect(parcelId);
         });
         const reportView = () => {
@@ -107,6 +132,7 @@ export function LandMap(props: Props) {
           latest.current.onView([bounds.getNorthWest(), bounds.getNorthEast(), bounds.getSouthEast(), bounds.getSouthWest()].map(({ lng, lat }): Position => [lng, lat]) as Quad);
         };
         instance.on("moveend", reportView);
+        instance.on("zoom", () => setDistance(instance.getZoom() < 9 ? " far space" : instance.getZoom() < FAR ? " far" : ""));
         instance.on("error", (event) => {
           if ((event as { sourceId?: string }).sourceId === "imagery" && !/abort/i.test(event.error?.message ?? "")) setTilesFailed(true);
         });
@@ -121,6 +147,18 @@ export function LandMap(props: Props) {
 
   useEffect(() => { loaded?.map.getSource<RasterTileSource>("imagery")?.setTiles([tiles ?? CURRENT_IMAGERY_TILES]); }, [loaded, tiles]);
   useEffect(() => { loaded?.map.getSource<GeoJSONSource>("shapes")?.setData(shapeFeatures(shapes, selectedId)); }, [loaded, shapes, selectedId]);
+  useEffect(() => { loaded?.map.getSource<GeoJSONSource>("highlights")?.setData(highlights); }, [loaded, highlights]);
+  useEffect(() => { loaded?.map.getSource<GeoJSONSource>("sheet-lines")?.setData(sheet.lines); loaded?.map.getSource<GeoJSONSource>("sheet-labels")?.setData(sheet.labels); }, [loaded, sheet]);
+  useEffect(() => {
+    if (!loaded) return;
+    const { map } = loaded;
+    const dark = paper > 0.45;
+    map.setPaintProperty("paper", "background-opacity", paper);
+    map.setPaintProperty("sheet-line", "line-color", dark ? "#3b3a33" : "#ffffff");
+    map.setPaintProperty("sheet-casing", "line-opacity", dark ? 0 : 0.55);
+    map.setPaintProperty("sheet-label", "text-color", dark ? "#2b2a25" : "#ffffff");
+    map.setPaintProperty("sheet-label", "text-halo-color", dark ? "#F4EFE2" : "#10130f");
+  }, [loaded, paper]);
   useEffect(() => { loaded?.map.getSource<GeoJSONSource>("draft")?.setData(draftFeatures(draft ?? [])); }, [loaded, draft]);
 
   useEffect(() => {
@@ -133,6 +171,21 @@ export function LandMap(props: Props) {
     });
     return () => markers.forEach((marker) => marker.remove());
   }, [loaded, parcels, selectedId]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const all = { id: "", label: allLand, points: villages.flatMap((village) => village.points) };
+    const markers = (villages.length ? [all, ...villages] : []).map(({ id, label, points }) => {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.className = `land-village${id ? "" : " all"}`;
+      element.textContent = label;
+      const bounds = points.reduce((box, point) => box.extend(point), new loaded.library.LngLatBounds(points[0], points[0]));
+      element.addEventListener("click", (event) => { event.stopPropagation(); loaded.map.fitBounds(bounds, { padding: 60, maxZoom: 16.5, duration: 2500 }); });
+      return new loaded.library.Marker({ element, anchor: "bottom" }).setLngLat(bounds.getCenter()).addTo(loaded.map);
+    });
+    return () => markers.forEach((marker) => marker.remove());
+  }, [loaded, villages, allLand]);
 
   useEffect(() => {
     if (!loaded || !draft) return;
@@ -182,13 +235,17 @@ export function LandMap(props: Props) {
   useEffect(() => {
     if (!loaded || !focus?.points.length) return;
     const bounds = focus.points.reduce((box, point) => box.extend(point), new loaded.library.LngLatBounds(focus.points[0], focus.points[0]));
-    loaded.map.fitBounds(bounds, { padding: 70, maxZoom: 17.5, duration: 600 });
+    loaded.map.fitBounds(bounds, { padding: 70, maxZoom: 17.5, duration: 900 });
   }, [loaded, focus]);
 
   if (failed) return <div className="land-map-failed" role="status">{t.mapUnavailable}</div>;
   return (
     <div className="land-map">
-      <div ref={container} className={`land-canvas${draft ? " drawing" : ""}`} role="region" aria-label={t.mapLabel} />
+      <div ref={container} className={`land-canvas${draft ? " drawing" : ""}${distance}`} role="region" aria-label={t.mapLabel} />
+      <div className="land-map-buttons">
+        <button type="button" onClick={() => loaded?.map.flyTo({ center: INDIA, zoom: 2.2, pitch: 0, bearing: 0, duration: 3500 })}>{t.above}</button>
+        {villages.length > 0 && <button type="button" onClick={() => { const points = villages.flatMap((village) => village.points); loaded?.map.fitBounds(points.reduce((box, point) => box.extend(point), new loaded.library.LngLatBounds(points[0], points[0])), { padding: 50, maxZoom: 16, duration: 3000 }); }}>{t.allVillages}</button>}
+      </div>
       {tilesFailed && <p className="land-map-warning" role="status">{t.tilesUnavailable}</p>}
     </div>
   );
