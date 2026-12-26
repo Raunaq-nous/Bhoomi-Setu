@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useLocale } from "@/components/locale-context";
 import { landCopy } from "@/land/copy";
 import { examplePack } from "@/land/example-pack";
@@ -14,6 +14,7 @@ import { carryOver, parcelSpots } from "@/land/ask";
 import { highlightFeatures, linesOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
 import { AskTab, type MapTarget } from "@/components/land/ask-tab";
 import { PapersProvider, Report, usePapers } from "@/components/land/papers";
+import { DriveBar, useDriveSync } from "@/components/land/drive-sync";
 import { SitePhotos } from "@/components/land/site-photos";
 import { photosOf, plotAt } from "@/land/photos";
 import { PlotsToScale } from "@/components/land/plots-to-scale";
@@ -59,9 +60,14 @@ export function LandHome() {
     return () => { current = false; };
   }, []);
 
+  // Papers and records from another device. The invented example is never sent or replaced.
+  const reload = useCallback(() => { void loadStoredPack().then((contents) => { const result = contents && readLandPack(contents); if (result && result.ok) setPack((old) => (old?.invented ? old : result.pack)); }).catch(() => undefined); }, []);
+  const sync = useDriveSync(t, reload);
+  const { change: schedule } = sync;
+
   const keep = (next: LandPack) => {
     setPack(next);
-    if (!next.invented) storePack(JSON.stringify(next)).catch(() => setProblem({ text: t.storageFailed, list: [] }));
+    if (!next.invented) storePack(JSON.stringify(next)).then(schedule).catch(() => setProblem({ text: t.storageFailed, list: [] }));
   };
 
   const openFile = async (file: File) => {
@@ -69,7 +75,7 @@ export function LandHome() {
     const contents = zip ? await packInZip(file).catch(() => undefined) : await file.text();
     if (zip && contents === undefined && pack) { setProblem(null); setIncoming(file); return; }
     const result = readLandPack(contents ?? "");
-    if (!result.ok) { setProblem({ text: result.reason === "not-json" ? t.notJson : result.reason === "aadhaar" ? t.aadhaar : t.invalid, list: result.problems }); return; }
+    if (!result.ok) { setProblem({ text: result.reason === "not-json" ? (zip ? t.zipNoRecords : t.notJson) : result.reason === "aadhaar" ? t.aadhaar : t.invalid, list: result.problems }); return; }
     if (pack && !pack.invented && !window.confirm(t.replaceAsk)) return;
     setProblem(null);
     keep(pack && !pack.invented ? carryOver(pack, result.pack) : result.pack);
@@ -81,6 +87,8 @@ export function LandHome() {
   const remove = async () => {
     if (!pack?.invented) {
       if (!window.confirm(t.removeAsk)) return;
+      // Disconnected first, or the next sync would bring everything straight back.
+      await sync.disconnect();
       await clearStored().catch(() => undefined);
     }
     setProblem(null);
@@ -102,6 +110,8 @@ export function LandHome() {
             <button type="button" className="chip" onClick={() => { setProblem(null); setPack(examplePack); }}>{t.example}</button>
           </div>
           {warning}
+          <DriveBar sync={sync} t={t} locale={locale} />
+          {sync.state === "connected" && !sync.busy && sync.matched > 0 && <p>{t.driveEmpty}</p>}
           <p className="land-muted">{t.privacy}</p>
           <p className="land-muted">{t.mapPrivacy}</p>
         </div>
@@ -118,11 +128,12 @@ export function LandHome() {
         <div className="land-actions">
           <button type="button" className="chip" onClick={() => download(`my-land-${localDay()}.landpack.json`, JSON.stringify(pack), "application/json")}>{t.save}</button>
           <FileButton label={t.open} accept=".json,application/json,.zip,application/zip" onFile={(file) => void openFile(file)} />
-          <button type="button" className="chip" onClick={() => void remove()}>{pack.invented ? t.closeExample : t.remove}</button>
+          <button type="button" className="chip" disabled={sync.busy} onClick={() => void remove()}>{pack.invented ? t.closeExample : t.remove}</button>
         </div>
       </header>
       {warning}
-      <PapersProvider key={pack.title} pack={pack} today={localDay()} t={t} incoming={incoming}>
+      {!pack.invented && <div className="tile"><DriveBar sync={sync} t={t} locale={locale} /></div>}
+      <PapersProvider key={pack.title} pack={pack} today={localDay()} t={t} incoming={incoming} revision={sync.revision} onChanged={schedule} fetchMissing={sync.fetchPaper}>
         {incoming && <Report />}
         <LandWorkspace key={`${pack.title}|${pack.preparedOn}`} pack={pack} onChange={keep} />
       </PapersProvider>

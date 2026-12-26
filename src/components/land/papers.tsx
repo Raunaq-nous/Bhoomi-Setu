@@ -52,7 +52,7 @@ const standing = () => new Promise<GeolocationCoordinates | undefined>((resolve)
 });
 
 /** Holds the papers kept on this device. For the invented example they last only until the page is closed. */
-export function PapersProvider({ pack, today, t, incoming, children }: { pack: LandPack; today: string; t: LandCopy; incoming: File | null; children: ReactNode }) {
+export function PapersProvider({ pack, today, t, incoming, revision, onChanged, fetchMissing, children }: { pack: LandPack; today: string; t: LandCopy; incoming: File | null; /** Goes up when a sync has changed the stored papers. */ revision: number; onChanged: () => void; fetchMissing: (id: string) => Promise<Blob | undefined>; children: ReactNode }) {
   const [documents, setDocuments] = useState<LandDocument[]>([]);
   const [ready, setReady] = useState(pack.invented);
   const [busy, setBusy] = useState("");
@@ -65,12 +65,12 @@ export function PapersProvider({ pack, today, t, incoming, children }: { pack: L
     let current = true;
     loadDocuments().then((stored) => { if (current) setDocuments(stored); }).catch(() => undefined).finally(() => { if (current) setReady(true); });
     return () => { current = false; };
-  }, [pack.invented]);
+  }, [pack.invented, revision]);
 
-  const load = useCallback((id: string) => (pack.invented ? Promise.resolve(loose.current.get(id)) : loadDocumentFile(id)), [pack.invented]);
+  const load = useCallback(async (id: string) => (pack.invented ? loose.current.get(id) : (await loadDocumentFile(id)) ?? fetchMissing(id)), [pack.invented, fetchMissing]);
 
   const value = useMemo<Papers>(() => {
-    const keep = async (item: NewDocument) => { if (pack.invented) loose.current.set(item.entry.id, item.file); else await storeDocument(item); };
+    const keep = async (item: NewDocument) => { if (pack.invented) loose.current.set(item.entry.id, item.file); else { await storeDocument(item); onChanged(); } };
     const summary = (result: AddResult, saved: number) => [
       `${t.papersAdded}: ${saved}.`,
       ...(result.already ? [`${t.papersAlready}: ${result.already}.`] : []),
@@ -132,8 +132,8 @@ export function PapersProvider({ pack, today, t, incoming, children }: { pack: L
             if (!coords) continue;
             const position: Position = [coords.longitude, coords.latitude];
             const guess = parcelId ?? (coords.accuracy <= 30 ? plotAt(pack, position) : undefined);
-            const located: LandDocument = { ...entry, parcelIds: guess ? [guess] : [], photo: { ...entry.photo, position, placedBy: "phone", accuracy: coords.accuracy } };
-            if (!pack.invented) await updateDocument(located);
+            const located: LandDocument = { ...entry, changedAt: Date.now(), parcelIds: guess ? [guess] : [], photo: { ...entry.photo, position, placedBy: "phone", accuracy: coords.accuracy } };
+            if (!pack.invented) { await updateDocument(located); onChanged(); }
             held = held.map((item) => (item.id === entry.id ? located : item));
             setDocuments(held);
             placed.add(entry.id);
@@ -145,15 +145,16 @@ export function PapersProvider({ pack, today, t, incoming, children }: { pack: L
         setBusy("");
         void navigator.storage?.persist?.().catch(() => undefined);
       },
-      open: (item, link) => { load(item.id).then((file) => { if (file) setViewing({ item, file, link }); else setReport([t.paperGone]); }).catch(() => setReport([t.paperGone])); },
-      change: (item) => {
+      open: (item, link) => { setReport([]); setBusy(t.papersReading); load(item.id).finally(() => setBusy("")).then((file) => { if (file) setViewing({ item, file, link }); else setReport([t.paperGone]); }).catch(() => setReport([t.paperGone])); },
+      change: (edited) => {
+        const item = { ...edited, changedAt: Date.now() };
         const save = () => setDocuments((old) => old.map((other) => (other.id === item.id ? item : other)));
-        if (pack.invented) save(); else updateDocument(item).then(save).catch(() => setReport([t.papersFull]));
+        if (pack.invented) save(); else updateDocument(item).then(() => { save(); onChanged(); }).catch(() => setReport([t.papersFull]));
       },
       remove: (item) => {
         if (!window.confirm(t.paperDeleteAsk)) return;
         const drop = () => { setDocuments((old) => old.filter((other) => other.id !== item.id)); setViewing(null); };
-        if (pack.invented) { loose.current.delete(item.id); drop(); } else removeDocument(item.id).then(drop).catch(() => undefined);
+        if (pack.invented) { loose.current.delete(item.id); drop(); } else removeDocument(item.id).then(() => { drop(); onChanged(); }).catch(() => undefined);
       },
       bundle: async () => {
         setBusy(t.papersPacking);
@@ -161,7 +162,7 @@ export function PapersProvider({ pack, today, t, incoming, children }: { pack: L
         setBusy("");
       },
     };
-  }, [documents, busy, report, pack, today, t, load]);
+  }, [documents, busy, report, pack, today, t, load, onChanged]);
 
   // A ZIP opened as the land file can carry papers too.
   const taken = useRef<File | null>(null);

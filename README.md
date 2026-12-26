@@ -15,7 +15,7 @@ below is unchanged. The screens before this change are on the `classic-ui` branc
 
 ## My Land
 
-`/land` opens a land file about real plots in your own browser. Nothing is uploaded, and the copy it keeps stays in that browser.
+`/land` opens a land file about real plots in your own browser. Nothing leaves the browser unless you connect your own Google Drive.
 
 - Every plot shows what each paper says about its area, holder and boundaries, with a link to the paper.
 - The map shows satellite pictures with a date slider for older releases. You can draw a boundary by clicking, dragging or walking it, lay a scanned survey map on top, and measure in dismil, acre and bigha-kattha-dhur.
@@ -24,11 +24,22 @@ below is unchanged. The screens before this change are on the `classic-ui` branc
 - Ask searches every plot, note, case and paper on the device, in English or Hindi. A written answer from Gemini is optional, uses the person's own key, and shows the exact lines before they are sent.
 - Papers can be kept in the browser. Add single files or a ZIP, and save the land file and its papers as one ZIP for another device.
 - Photos taken on the land attach to a plot and appear on the map, placed by the photo's own location, by the phone, or by hand.
+- Connecting Google Drive keeps the same land, papers and photos on every device. Setup is below.
+- Where the 3D map cannot start, a plain 2D map shows the same plots and survey lines.
 - Pins and boundaries go to Google Earth and back as KML.
 - Cases list where to look them up and keep a dated log of what you found. The page does not search court or government sites itself.
 
 The file is JSON in the shape set by `src/land/pack.ts`, and `src/land/example-pack.ts` is an invented one to copy.
 `private/` and `*.landpack.json` are ignored by git, so keep real files there. The limits are in [docs/SAFETY.md](docs/SAFETY.md).
+
+### Google Drive setup
+
+Without these two variables the page works as before, with a separate copy on each device.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), make a project and enable the **Google Drive API**.
+2. Under **Google Auth Platform**, fill in the app name and email, choose **External**, then press **Publish app**. While it is in testing, Google ends each connection after 7 days.
+3. Create an OAuth client of type **Web application**. Add `https://YOUR-SITE/api/drive/callback` as an authorised redirect URI.
+4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the hosting settings and deploy again. Never commit them.
 
 ## Provenance
 

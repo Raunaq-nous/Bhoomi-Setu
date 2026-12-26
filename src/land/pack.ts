@@ -233,8 +233,11 @@ export type ParcelStatus = LandParcel["status"];
 /** Aadhaar numbers have 12 digits and never start with 0 or 1. A two-letter code in front marks an office reference number, not an Aadhaar number. */
 const looksLikeAadhaar = /(?<![\d.]|\b[A-Z]{2})[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?!\d)/;
 
+/** Ids this app makes for shapes and notes. A few are all digits in the last part. */
+const madeIds = /\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b/gi;
+
 export const containsAadhaar = (value: unknown): boolean => {
-  if (typeof value === "string") return !value.startsWith("https://") && looksLikeAadhaar.test(value);
+  if (typeof value === "string") return !value.startsWith("https://") && looksLikeAadhaar.test(value.replace(madeIds, ""));
   if (Array.isArray(value)) return value.some(containsAadhaar);
   if (value && typeof value === "object") return Object.values(value).some(containsAadhaar);
   return false;

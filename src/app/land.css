@@ -148,3 +148,14 @@
 .land-photos select,.land-photos input{width:100%;min-width:0}
 .land-photo-pin{width:46px;height:46px;border:3px solid #fff;border-radius:9px;background:#8FD3FF center/cover;box-shadow:0 1px 6px #0008;cursor:pointer;padding:0}
 .land-canvas.far .land-photo-pin{display:none}
+.land-drive{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.land-drive p{margin:0;overflow-wrap:anywhere}
+.land-start .land-drive{margin:12px 0}
+.land-flat{position:relative;width:100%;height:100%;overflow:hidden;background:#59604f;touch-action:none;cursor:grab}
+.land-flat.drawing{cursor:crosshair}
+.land-flat-moving,.land-flat-moving canvas{position:absolute;inset:0;width:100%;height:100%}
+.land-flat .land-pin,.land-flat .land-village,.land-flat .land-photo-pin{position:absolute;transform:translate(-50%,-100%)}
+.land-flat .land-handle{position:absolute;transform:translate(-50%,-50%);touch-action:none}
+.land-flat-zoom{position:absolute;right:10px;top:10px;display:grid;gap:4px}
+.land-flat-zoom button{width:38px;height:38px;border:0;border-radius:8px;background:#fff;color:#1C1E1C;font-size:20px;cursor:pointer;box-shadow:0 1px 4px #0005}
+.land-flat-credit{position:absolute;right:0;bottom:0;background:#fffc;color:#1C1E1C;font-size:10px;padding:2px 6px}
