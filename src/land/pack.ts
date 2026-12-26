@@ -1,0 +1,200 @@
+import { z } from "zod";
+
+/**
+ * A land pack is one private JSON file holding a family's land papers in structured form.
+ * It is opened in the browser and kept on that device. It is never sent to a server.
+ * Every area, boundary, event and case has to name the paper it came from.
+ */
+
+const text = z.string().trim().min(1);
+const sourceIds = z.array(text).min(1, "Every fact needs at least one source");
+/** A year, a month or a full day. Old papers often give only the year. */
+export const partialDate = z.string().regex(/^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/, "Use YYYY, YYYY-MM or YYYY-MM-DD");
+const longitude = z.number().min(-180).max(180);
+const latitude = z.number().min(-90).max(90);
+export const positionSchema = z.tuple([longitude, latitude]);
+export type Position = z.infer<typeof positionSchema>;
+
+const httpsUrl = z.string().regex(/^https:\/\//, "Links must start with https://");
+
+export const parcelStatuses = ["held", "part-sold", "sold", "unclear", "record-only"] as const;
+export const areaKinds = ["recorded", "declared", "partition", "deed", "rent-roll", "family"] as const;
+export const eventKinds = ["purchase", "sale", "gift", "partition", "mutation", "survey", "case", "tax", "loan", "other"] as const;
+
+const areaSchema = z.object({
+  kind: z.enum(areaKinds),
+  label: text,
+  dismil: z.number().positive(),
+  original: text.optional(),
+  note: text.optional(),
+  sourceIds,
+});
+
+const boundarySchema = z.object({
+  label: text.optional(),
+  north: text.optional(),
+  south: text.optional(),
+  east: text.optional(),
+  west: text.optional(),
+  sourceIds,
+});
+
+const parcelSchema = z.object({
+  id: text,
+  placeId: text,
+  plot: text,
+  khata: text.optional(),
+  oldPlots: z.array(text).default([]),
+  localName: text.optional(),
+  status: z.enum(parcelStatuses),
+  recordedHolder: z.object({ name: text, sourceIds }).optional(),
+  declaredBy: z.array(text).default([]),
+  areas: z.array(areaSchema).default([]),
+  boundaries: z.array(boundarySchema).default([]),
+  pin: z.object({ position: positionSchema, note: text.optional(), sourceIds }).optional(),
+  notes: z.array(z.object({ text, sourceIds })).default([]),
+});
+
+const eventSchema = z.object({
+  id: text,
+  date: partialDate.optional(),
+  kind: z.enum(eventKinds),
+  title: text,
+  detail: text.optional(),
+  /** Who the paper names as holder once this event has happened. */
+  holderAfter: text.optional(),
+  parcelIds: z.array(text).default([]),
+  sourceIds,
+});
+
+const caseCheckSchema = z.object({ date: partialDate, result: text, nextDate: partialDate.optional() });
+
+const caseSchema = z.object({
+  id: text,
+  title: text,
+  kind: z.enum(["court", "revenue", "information-request", "loan", "other"]),
+  forum: text,
+  number: text.optional(),
+  parties: text.optional(),
+  about: text,
+  lastKnown: z.object({ date: partialDate.optional(), text, sourceIds }),
+  nextDate: partialDate.optional(),
+  /** online: a public site should carry it. paper: only an office holds it. unknown: not established. */
+  whereRecorded: z.enum(["online", "paper", "unknown"]),
+  closed: z.boolean().default(false),
+  lookups: z.array(z.object({ label: text, url: httpsUrl.optional(), steps: z.array(text).min(1) })).default([]),
+  parcelIds: z.array(text).default([]),
+  checks: z.array(caseCheckSchema).default([]),
+});
+
+const findingSchema = z.object({
+  id: text,
+  priority: z.enum(["first", "next", "small"]),
+  title: text,
+  detail: text,
+  action: text,
+  parcelIds: z.array(text).default([]),
+  sourceIds,
+  settled: z.object({ date: partialDate, note: text }).optional(),
+});
+
+const shapeSchema = z.object({
+  id: text,
+  parcelId: text.optional(),
+  name: text,
+  /** Corners in order, without repeating the first one at the end. */
+  corners: z.array(positionSchema).min(3),
+  method: z.enum(["drawn", "walked", "imported"]),
+  savedAt: text,
+});
+
+export const landPackSchema = z
+  .object({
+    format: z.literal("bhoomisetu-land-pack"),
+    version: z.literal(1),
+    title: text,
+    invented: z.boolean().default(false),
+    preparedOn: partialDate,
+    katthaDismil: z.number().positive(),
+    about: z.array(text).default([]),
+    places: z.array(z.object({ id: text, name: text, nameHi: text.optional(), detail: text.optional(), centre: positionSchema.optional() })).min(1),
+    sources: z.array(
+      z.object({
+        id: text,
+        title: text,
+        kind: text,
+        date: partialDate.optional(),
+        url: httpsUrl.optional(),
+        reading: z.enum(["read", "partly-read", "not-read", "duplicate", "unusable"]),
+        note: text.optional(),
+      }),
+    ),
+    parcels: z.array(parcelSchema),
+    events: z.array(eventSchema).default([]),
+    cases: z.array(caseSchema).default([]),
+    findings: z.array(findingSchema).default([]),
+    shapes: z.array(shapeSchema).default([]),
+  })
+  .superRefine((pack, context) => {
+    const report = (message: string) => context.addIssue({ code: "custom", message });
+    const unique = (label: string, ids: string[]) => {
+      const seen = new Set<string>();
+      for (const id of ids) {
+        if (seen.has(id)) report(`${label} "${id}" appears twice`);
+        seen.add(id);
+      }
+      return seen;
+    };
+    const sources = unique("Source", pack.sources.map((item) => item.id));
+    const places = unique("Place", pack.places.map((item) => item.id));
+    const parcels = unique("Plot", pack.parcels.map((item) => item.id));
+    unique("Event", pack.events.map((item) => item.id));
+    unique("Case", pack.cases.map((item) => item.id));
+    unique("Finding", pack.findings.map((item) => item.id));
+    unique("Shape", pack.shapes.map((item) => item.id));
+    const needSources = (owner: string, ids: string[]) => ids.forEach((id) => { if (!sources.has(id)) report(`${owner} names a source that is not listed: "${id}"`); });
+    const needParcels = (owner: string, ids: string[]) => ids.forEach((id) => { if (!parcels.has(id)) report(`${owner} names a plot that is not listed: "${id}"`); });
+    for (const parcel of pack.parcels) {
+      if (!places.has(parcel.placeId)) report(`Plot "${parcel.id}" names a place that is not listed: "${parcel.placeId}"`);
+      const facts = [...parcel.areas, ...parcel.boundaries, ...parcel.notes, ...(parcel.pin ? [parcel.pin] : []), ...(parcel.recordedHolder ? [parcel.recordedHolder] : [])];
+      facts.forEach((fact) => needSources(`Plot "${parcel.id}"`, fact.sourceIds));
+    }
+    for (const event of pack.events) { needSources(`Event "${event.id}"`, event.sourceIds); needParcels(`Event "${event.id}"`, event.parcelIds); }
+    for (const item of pack.cases) { needSources(`Case "${item.id}"`, item.lastKnown.sourceIds); needParcels(`Case "${item.id}"`, item.parcelIds); }
+    for (const finding of pack.findings) { needSources(`Finding "${finding.id}"`, finding.sourceIds); needParcels(`Finding "${finding.id}"`, finding.parcelIds); }
+    for (const shape of pack.shapes) if (shape.parcelId) needParcels(`Shape "${shape.id}"`, [shape.parcelId]);
+  });
+
+export type LandPack = z.infer<typeof landPackSchema>;
+export type LandParcel = LandPack["parcels"][number];
+export type LandEvent = LandPack["events"][number];
+export type LandCase = LandPack["cases"][number];
+export type LandFinding = LandPack["findings"][number];
+export type LandShape = LandPack["shapes"][number];
+export type LandSource = LandPack["sources"][number];
+export type ParcelStatus = LandParcel["status"];
+
+/** Aadhaar numbers have 12 digits and never start with 0 or 1. A two-letter code in front marks an office reference number, not an Aadhaar number. */
+const looksLikeAadhaar = /(?<![\d.]|\b[A-Z]{2})[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?!\d)/;
+
+const containsAadhaar = (value: unknown): boolean => {
+  if (typeof value === "string") return !value.startsWith("https://") && looksLikeAadhaar.test(value);
+  if (Array.isArray(value)) return value.some(containsAadhaar);
+  if (value && typeof value === "object") return Object.values(value).some(containsAadhaar);
+  return false;
+};
+
+export type PackResult = { ok: true; pack: LandPack } | { ok: false; reason: "not-json" | "aadhaar" | "invalid"; problems: string[] };
+
+export function readLandPack(contents: string): PackResult {
+  let value: unknown;
+  try {
+    value = JSON.parse(contents);
+  } catch {
+    return { ok: false, reason: "not-json", problems: [] };
+  }
+  if (containsAadhaar(value)) return { ok: false, reason: "aadhaar", problems: [] };
+  const parsed = landPackSchema.safeParse(value);
+  if (parsed.success) return { ok: true, pack: parsed.data };
+  return { ok: false, reason: "invalid", problems: parsed.error.issues.slice(0, 5).map((issue) => (issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message)) };
+}

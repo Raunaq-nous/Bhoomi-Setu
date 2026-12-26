@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale } from "@/components/locale-context";
 import { redesignI18n } from "@/lib/i18n";
+import { landCopy } from "@/land/copy";
 
 export default function Home() {
   const { locale } = useLocale();
@@ -35,6 +36,9 @@ export default function Home() {
             <div className="ctas">
               <Link className="cta" href="/cases/demo-family-001">
                 {r.cta_demo}
+              </Link>
+              <Link className="chip" href="/land">
+                {landCopy[locale].nav}
               </Link>
               <Link className="chip" id="newcase" href="/create-case">
                 {r.cta_new}

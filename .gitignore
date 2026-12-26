@@ -11,6 +11,10 @@ dist/
 .env*
 !.env.example
 
+# Private land records. Never commit these.
+private/
+*.landpack.json
+
 # Local SQLite databases
 data/*.sqlite
 

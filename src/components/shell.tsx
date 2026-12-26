@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLocale, useTranslation } from "@/components/locale-context";
 import { redesignI18n } from "@/lib/i18n";
+import { landCopy } from "@/land/copy";
 import { VillageBackground } from "@/components/village-background";
 import React from "react";
 
@@ -45,6 +46,7 @@ export function RailNavigation() {
   const pathname = usePathname();
   const { locale, setLocale } = useLocale();
   const isHome = pathname === "/";
+  const isLand = pathname === "/land";
   const isCase = pathname?.startsWith("/cases");
   const isCaseDashboard = pathname === `/cases/${defaultCaseId}`;
 
@@ -68,6 +70,16 @@ export function RailNavigation() {
       <Link href="/" className={isHome ? "cur" : ""} aria-label="Home">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="currentColor" />
+        </svg>
+      </Link>
+      <Link href="/land" className={isLand ? "cur" : ""} aria-label={landCopy[locale].nav}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z M12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          />
         </svg>
       </Link>
       <Link
@@ -139,6 +151,7 @@ export function TopBar() {
   const { locale, setLocale } = useLocale();
   const r = redesignI18n[locale] || redesignI18n.en;
   const isHome = pathname === "/";
+  const isLand = pathname === "/land";
 
   const toggleLocale = () => {
     setLocale(locale === "en" ? "hi" : "en");
@@ -170,7 +183,7 @@ export function TopBar() {
           <span className="back-t">{r.back}</span>
         </Link>
       )}
-      <span className="notice">{r.notice}</span>
+      <span className="notice">{isLand ? landCopy[locale].notLegal : r.notice}</span>
       <button type="button" className="chip" id="lang" onClick={toggleLocale}>
         {locale === "hi" ? "English" : "हिंदी"}
       </button>

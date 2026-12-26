@@ -24,7 +24,7 @@ type Translation = {
 const en: Translation = {
   nav: { home: "Home", dashboard: "My case", documents: "Documents", family: "Family", verification: "Check records", survey: "Survey record", parcel: "Parcel map", official: "Record lookup", earth: "Earth context", action: "Next step", timeline: "Timeline" },
   notice: "Independent prototype · Synthetic demo data only · Not legal advice or a government portal",
-  footer: "© 2026 Bhoomi Setu · Independent prototype · No real government records are used.",
+  footer: "© 2026 Bhoomi Setu · Independent prototype · It ships with invented records only.",
   cta: { check: "Check My Land Record", how: "See How It Works", review: "Review survey record", continue: "Continue", back: "Back to case summary", close: "Close", save: "Save draft", preparePacket: "Prepare review packet", readyForReview: "Mark ready for review", exploreDemo: "Explore demo case", resetDemo: "Reset demo case", viewControl: "View control case" },
   labels: { synthetic: "Synthetic demo", viewDetails: "View details", confidence: "Confidence", evidence: "Evidence", backToCase: "Back to my case", mock: "Mock only — nothing will be submitted", source: "Source", notAvailable: "Not available", optional: "Optional", caseHeader: "Your land case", skip: "Skip to content", homeLabel: "Bhoomi Setu home", primaryNav: "Primary navigation", caseNav: "Case sections", contextNav: "Evidence and context", chooseLanguage: "Choose language" },
   caseStates: { loading: "Loading your synthetic case…", notFoundTitle: "Case not found", notFoundDetail: "This synthetic case does not exist. Choose a demo case or create a new one.", errorTitle: "We could not load this section", errorDetail: "Please try again. Your case has not been changed.", retry: "Try again" },
@@ -45,7 +45,7 @@ const en: Translation = {
 const hi: Translation = {
   nav: { home: "होम", dashboard: "मेरा केस", documents: "दस्तावेज़", family: "परिवार", verification: "रिकॉर्ड जाँचें", survey: "सर्वे रिकॉर्ड", parcel: "भू-खंड मानचित्र", official: "आधिकारिक रिकॉर्ड खोज", earth: "पृथ्वी संदर्भ", action: "अगला कदम", timeline: "समयरेखा" },
   notice: "स्वतंत्र प्रोटोटाइप · केवल सिंथेटिक डेमो डेटा · कानूनी सलाह या सरकारी पोर्टल नहीं",
-  footer: "© 2026 Bhoomi Setu · स्वतंत्र प्रोटोटाइप · किसी वास्तविक सरकारी रिकॉर्ड का उपयोग नहीं किया जाता।",
+  footer: "© 2026 Bhoomi Setu · स्वतंत्र प्रोटोटाइप · इसमें केवल काल्पनिक रिकॉर्ड शामिल हैं।",
   cta: { check: "भूमि रिकॉर्ड जाँचें", how: "कैसे काम करता है", review: "सर्वे रिकॉर्ड देखें", continue: "आगे बढ़ें", back: "केस सारांश पर लौटें", close: "बंद करें", save: "ड्राफ्ट सहेजें", preparePacket: "समीक्षा पैकेट तैयार करें", readyForReview: "समीक्षा के लिए तैयार चिह्नित करें", exploreDemo: "डेमो केस देखें", resetDemo: "डेमो केस रीसेट करें", viewControl: "कंट्रोल केस देखें" },
   labels: { synthetic: "सिंथेटिक डेमो", viewDetails: "विवरण देखें", confidence: "विश्वास", evidence: "साक्ष्य", backToCase: "मेरे केस पर लौटें", mock: "केवल मॉक — कुछ भी जमा नहीं होगा", source: "स्रोत", notAvailable: "उपलब्ध नहीं", optional: "वैकल्पिक", caseHeader: "आपका भूमि केस", skip: "मुख्य सामग्री पर जाएँ", homeLabel: "Bhoomi Setu होम", primaryNav: "मुख्य नेविगेशन", caseNav: "केस अनुभाग", contextNav: "साक्ष्य और संदर्भ", chooseLanguage: "भाषा बदलें" },
   caseStates: { loading: "आपका सिंथेटिक केस लोड हो रहा है…", notFoundTitle: "केस नहीं मिला", notFoundDetail: "यह सिंथेटिक केस मौजूद नहीं है। डेमो केस चुनें या नया केस बनाएं।", errorTitle: "यह अनुभाग लोड नहीं हो सका", errorDetail: "कृपया पुनः प्रयास करें। आपके केस में कोई बदलाव नहीं हुआ है।", retry: "पुनः प्रयास करें" },
@@ -152,7 +152,7 @@ export const redesignI18n = {
     fm_tap: "Tap to unfold",
     sat_a: "Earlier image",
     sat_b: "Recent image",
-    foot: "© 2026 BhoomiSetu. Independent prototype. No real government records are used.",
+    foot: "© 2026 BhoomiSetu. Independent prototype. It ships with invented records only.",
   },
   hi: {
     back: "वापस",

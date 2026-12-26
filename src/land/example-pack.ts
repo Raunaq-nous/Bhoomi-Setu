@@ -1,0 +1,64 @@
+import { landPackSchema, type LandPack } from "@/land/pack";
+
+/** Invented throughout. The pins sit on an empty salt flat so that no real field is shown as somebody's plot. */
+export const examplePack: LandPack = landPackSchema.parse({
+  format: "bhoomisetu-land-pack",
+  version: 1,
+  title: "Invented example: the Demo family's land",
+  invented: true,
+  preparedOn: "2026-01-15",
+  katthaDismil: 3.125,
+  about: ["Three invented papers from an invented village, to show how the page works."],
+  places: [{ id: "namakpur", name: "Namakpur (invented)", nameHi: "नमकपुर (बनावटी)", detail: "Demo circle", centre: [69.8, 23.95] }],
+  sources: [
+    { id: "khatiyan", title: "Demo khatiyan, khata DEMO-12", kind: "Khatiyan", date: "2020", reading: "read" },
+    { id: "partition", title: "Demo partition paper, two sisters", kind: "Partition paper", date: "1991-04-02", reading: "read" },
+    { id: "form", title: "Demo self-declaration form", kind: "Survey form", date: "2025-03-10", reading: "read" },
+    { id: "deed", title: "Demo sale deed", kind: "Sale deed", date: "2008-11-20", reading: "read" },
+    { id: "summons", title: "Demo court notice", kind: "Court paper", date: "2025-06-01", reading: "partly-read", note: "The second page is missing." },
+    { id: "old-map", title: "Demo village survey map", kind: "Survey map", reading: "not-read" },
+  ],
+  parcels: [
+    {
+      id: "demo-101", placeId: "namakpur", plot: "101", khata: "DEMO-12", oldPlots: ["44"], localName: "By the demo pond", status: "held",
+      recordedHolder: { name: "Demo Asha", sourceIds: ["khatiyan"] }, declaredBy: ["Demo Asha"],
+      areas: [
+        { kind: "recorded", label: "Khatiyan", dismil: 40, original: "0 acre 40 dismil", sourceIds: ["khatiyan"] },
+        { kind: "partition", label: "Asha's share", dismil: 37.5, original: "0-12-0", sourceIds: ["partition"] },
+        { kind: "declared", label: "Demo form", dismil: 44, sourceIds: ["form"] },
+      ],
+      boundaries: [{ north: "Demo Road", south: "Demo Meera", east: "Pond", west: "Demo Kiran", sourceIds: ["form"] }],
+      pin: { position: [69.8, 23.95], sourceIds: ["form"] },
+      notes: [],
+    },
+    {
+      id: "demo-102", placeId: "namakpur", plot: "102", khata: "DEMO-12", oldPlots: ["45"], status: "part-sold",
+      recordedHolder: { name: "Demo Asha and Demo Meera", sourceIds: ["khatiyan"] }, declaredBy: ["Demo Meera"],
+      areas: [
+        { kind: "recorded", label: "Khatiyan", dismil: 60, sourceIds: ["khatiyan"] },
+        { kind: "deed", label: "Sold in 2008", dismil: 25, sourceIds: ["deed"] },
+        { kind: "declared", label: "Demo form", dismil: 35, sourceIds: ["form"] },
+      ],
+      boundaries: [], pin: { position: [69.8012, 23.9508], sourceIds: ["form"] },
+      notes: [{ text: "The deed does not say which side of the plot was sold.", sourceIds: ["deed"] }],
+    },
+    { id: "demo-old-51", placeId: "namakpur", plot: "Old 51", oldPlots: ["51"], status: "unclear", areas: [{ kind: "partition", label: "Meera's share", dismil: 9.4, original: "0-3-0", sourceIds: ["partition"] }] },
+  ],
+  events: [
+    { id: "e1", date: "1991-04-02", kind: "partition", title: "Partition between two sisters", holderAfter: "Demo Asha", parcelIds: ["demo-101"], sourceIds: ["partition"] },
+    { id: "e2", date: "1991-04-02", kind: "partition", title: "Partition between two sisters", holderAfter: "Demo Meera", parcelIds: ["demo-102", "demo-old-51"], sourceIds: ["partition"] },
+    { id: "e3", date: "2008-11-20", kind: "sale", title: "25 dismil sold", detail: "Sold to Demo Buyer.", holderAfter: "Demo Meera, and Demo Buyer for 25 dismil", parcelIds: ["demo-102"], sourceIds: ["deed"] },
+  ],
+  cases: [
+    {
+      id: "c1", title: "Demo suit about the 2008 sale", kind: "court", forum: "Demo civil court", number: "DEMO 1/2025", parties: "Demo Kiran and Demo Meera", about: "Whether plot 102 could be sold.",
+      lastKnown: { date: "2025-06-01", text: "Notice received. Reply due.", sourceIds: ["summons"] }, nextDate: "2025-07-10", whereRecorded: "online",
+      lookups: [{ label: "eCourts", url: "https://services.ecourts.gov.in/", steps: ["Choose Case Status, then Case Number.", "This demo number will not be found, because the case is invented."] }],
+      parcelIds: ["demo-102"],
+    },
+  ],
+  findings: [
+    { id: "f1", priority: "first", title: "Plot 101 is declared at 44 dismil and recorded at 40", detail: "The form is 4 dismil over the khatiyan.", action: "Measure the plot, then correct the form or ask for the record to be checked.", parcelIds: ["demo-101"], sourceIds: ["khatiyan", "form"] },
+  ],
+  shapes: [{ id: "s1", parcelId: "demo-101", name: "Namakpur 101", corners: [[69.7998, 23.9498], [69.8002, 23.9498], [69.8002, 23.9502], [69.7998, 23.9502]], method: "drawn", savedAt: "2026-01-15" }],
+});

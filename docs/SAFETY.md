@@ -2,7 +2,7 @@
 
 ## Hard boundaries
 
-This repository is an independent hackathon prototype using synthetic/mock data only. It must not:
+This repository is an independent hackathon prototype and ships with synthetic/mock data only. One page, My Land (`/land`), can open a person's own land file in their own browser; see below. The repository, server and database must not:
 
 - access, scrape, crawl, reverse-engineer, or automate government websites or undocumented APIs;
 - submit, track, or prepare an actual government application, claim, objection, payment, or OTP flow;
@@ -34,6 +34,19 @@ This repository is an independent hackathon prototype using synthetic/mock data 
 
 The safe no-match message, **“No synthetic fixture matches these identifiers.”**, means only that the bundled demo fixtures contain no match. It never means that no real land record exists.
 
+## My Land page boundary
+
+`/land` is the one place a person can look at their own real records.
+
+- The land file is opened and checked in the browser. No route, server action or database in this repository receives it.
+- The copy the page keeps is in that browser's IndexedDB. **Remove from this device** deletes it. It is not encrypted, so anyone using the same browser profile can read it.
+- A file with something that looks like an Aadhaar number is refused before it is stored. This is a pattern check, so it cannot catch every form of personal data.
+- Satellite pictures come from Esri. Esri's servers see which map area is viewed, as they do for any web map. Plot numbers, names and boundaries are not sent.
+- Google Maps and Google Earth open only when the person clicks, and that link carries the plot's coordinates.
+- Case and mutation lookups are written steps with links. The person searches the official site and types in what they found. The page does not call, scrape or automate those sites, and does not solve their captchas.
+- The page says who a paper records as holder. It does not say who owns the land. Areas drawn on a satellite picture are estimates, not a survey.
+- `private/` and `*.landpack.json` are ignored by git. Only the invented example belongs in the repository.
+
 ## Extraction and AI guardrails
 
 Gemini or OpenAI extraction is optional, server-side, and only applicable to synthetic fixture text. The selected provider may suggest structured candidate fields, but accepted fields require schema validation, evidence-span validation, and semantic grounding against labelled source text. The deterministic verification service—not an LLM—decides whether a comparable discrepancy exists.
@@ -42,7 +55,7 @@ The application does not send arbitrary user uploads to a model provider because
 
 ## Current local-data limitation
 
-Case state is stored in local SQLite for the prototype. The application has no authentication, session boundary, tenant isolation, production retention/deletion workflow, encryption-at-rest deployment configuration, or production incident-response controls. Case-scoped resource validation prevents a nested document or packet ID from being used under a different selected case; it is not privacy, access control, or tenant isolation. Do not use it with real information.
+Case state is stored in local SQLite for the prototype. The application has no authentication, session boundary, tenant isolation, production retention/deletion workflow, encryption-at-rest deployment configuration, or production incident-response controls. Case-scoped resource validation prevents a nested document or packet ID from being used under a different selected case; it is not privacy, access control, or tenant isolation. Do not use the case workspace with real information.
 
 ## Future work, explicitly not implemented
 
@@ -53,7 +66,9 @@ Future production work would need authenticated access, tenant isolation, manage
 | Risk | Current mitigation |
 | --- | --- |
 | Output is treated as official or legal | Persistent prototype language, non-legal wording, source traceability, and no submission path |
-| Real records are added | Bundled synthetic fixtures only; no arbitrary upload control |
+| Real records are added to the case workspace | Bundled synthetic fixtures only; no arbitrary upload control |
+| A private land file leaks | My Land keeps it in the browser, has no upload route, refuses Aadhaar-like numbers, and git ignores land files |
+| A boundary drawn by hand is read as a survey | The page labels drawn areas as estimates and shows them beside the recorded area |
 | Extraction invents a fact | Candidate validation, source spans, semantic grounding, and accepted-fact persistence boundary |
 | A missing fact becomes a false discrepancy | Deterministic `INSUFFICIENT_EVIDENCE` outcome |
 | Government affiliation confusion | Independent brand, no government logos, no live integration |
@@ -62,8 +77,9 @@ Future production work would need authenticated access, tenant isolation, manage
 
 ## Release checklist
 
+- [ ] No real land file, name, plot number or coordinate is in the diff.
 - [ ] All visible fixtures, people, identifiers, maps, and parcels are synthetic.
-- [ ] No live government URLs, API clients, scraping code, or official logos are added.
+- [ ] No live government API clients, scraping code, or official logos are added.
 - [ ] No secrets or `.env` files are committed.
 - [ ] No screen describes a potential issue as a legal conclusion.
 - [ ] New documentation distinguishes implemented prototype behaviour from future production work.
