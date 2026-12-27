@@ -124,10 +124,30 @@ const sheetSchema = z.object({
   /** Each line is x, y and then steps, in millionths of a degree from the origin. */
   lines: z.array(z.array(z.number().int()).min(4)),
   labels: z.array(z.tuple([z.number().int(), z.number().int(), text])),
+  /** On a later sheet: the parts of its lines that the first survey does not have, so the boundaries added when plots were divided. */
+  added: z.array(z.array(z.number().int()).min(4)).optional(),
   sourceIds,
 });
 
 const ring = z.array(positionSchema).min(3);
+/** One plot of the first survey and what the later survey made of the same ground. The pieces are cut out of the old plot, so the land stays the same. */
+const divisionSchema = z.object({
+  placeId: text,
+  old: text,
+  dismil: z.number().positive(),
+  ring,
+  pieces: z.array(z.object({
+    /** Missing where the printed number could not be read. */
+    plot: text.optional(),
+    /** Share of the old plot. */
+    percent: z.number().int().min(1).max(100),
+    dismil: z.number().positive(),
+    /** Share of the new plot that lies in this old plot. */
+    inside: z.number().int().min(1).max(100).optional(),
+    ring,
+  })).min(1),
+  sourceIds,
+});
 /** A named set of land to show together, such as one person's share in a partition. Each line of the paper is one item. */
 const highlightSchema = z.object({
   id: text,
@@ -182,6 +202,7 @@ export const landPackSchema = z
     shapes: z.array(shapeSchema).default([]),
     sheets: z.array(sheetSchema).default([]),
     highlights: z.array(highlightSchema).default([]),
+    divisions: z.array(divisionSchema).optional(),
   })
   .superRefine((pack, context) => {
     const report = (message: string) => context.addIssue({ code: "custom", message });
@@ -217,6 +238,7 @@ export const landPackSchema = z
       needSources(`Highlight "${group.id}"`, [...group.sourceIds, ...group.items.flatMap((item) => item.sourceIds)]);
       needParcels(`Highlight "${group.id}"`, group.items.map((item) => item.parcelId));
     }
+    for (const item of pack.divisions ?? []) { needSources(`Division of "${item.old}"`, item.sourceIds); if (!places.has(item.placeId)) report(`Division of "${item.old}" names a place that is not listed: "${item.placeId}"`); }
     for (const sheet of pack.sheets) { needSources(`Sheet "${sheet.id}"`, sheet.sourceIds); if (!places.has(sheet.placeId)) report(`Sheet "${sheet.id}" names a place that is not listed: "${sheet.placeId}"`); }
     for (const shape of pack.shapes) if (shape.parcelId) needParcels(`Shape "${shape.id}"`, [shape.parcelId]);
   });
@@ -230,6 +252,7 @@ export type LandShape = LandPack["shapes"][number];
 export type LandSource = LandPack["sources"][number];
 export type Highlight = LandPack["highlights"][number];
 export type HighlightItem = Highlight["items"][number];
+export type Division = NonNullable<LandPack["divisions"]>[number];
 export type SurveySheet = LandPack["sheets"][number];
 export type SurveyKind = SurveySheet["survey"];
 export type ParcelStatus = LandParcel["status"];

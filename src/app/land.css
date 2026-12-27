@@ -167,4 +167,9 @@
 .land-travel small{display:block}
 .land-travel .land-actions{align-items:center}
 .land-key{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-left:6px;background:#FF9F1C}
-.land-key.now{background:#fff;box-shadow:0 0 0 1px #1C1E1C}
+.land-key.now{background:#FF4FD8}
+.land-swatch{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid #1C1E1C;vertical-align:-2px}
+.land-divided{margin:12px 0}
+.land-divided h3{margin:0 0 6px}
+.land-divided td small{display:block}
+.land-divided .land-link{display:inline;width:auto}

@@ -27,6 +27,8 @@ below is unchanged. The screens before this change are on the `classic-ui` branc
 - Connecting Google Drive keeps the same land, papers and photos on every device. Setup is below.
 - The map can start at the family house and go from plot to plot, nearest first, with the distance and direction.
 - Both survey maps can be shown together, and each plot carries its old and new number. A number marked ≈ was worked out by laying the two maps over each other, not read from a paper.
+- A chosen plot shows how its old plot was divided: every part in its own colour, with shares and areas that add up to the old plot. Boundaries that only the later survey has are drawn in pink.
+- The neighbours named in a paper are written on their side of the plot.
 - The free satellite picture is asked for at its closest level and lightly sharpened. A button opens the same spot on Google's satellite map, which sends that position to Google.
 - Where the 3D map cannot start, a plain 2D map shows the same plots and survey lines.
 - Pins and boundaries go to Google Earth and back as KML.

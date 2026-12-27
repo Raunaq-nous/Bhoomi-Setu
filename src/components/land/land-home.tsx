@@ -11,12 +11,13 @@ import { filterParcels, recordOn } from "@/land/records";
 import { clearStored, loadStoredOverlay, loadStoredPack, removeStoredOverlay, storeOverlay, storePack } from "@/land/storage";
 import { packInZip, isZip } from "@/land/documents";
 import { carryOver } from "@/land/ask";
-import { highlightFeatures, linesOf, pointsOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
+import { divisionsOf, highlightFeatures, neighbourFeatures, pieceFeatures, linesOf, pointsOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
 import { AskTab, type MapTarget } from "@/components/land/ask-tab";
 import { PapersProvider, Report, usePapers } from "@/components/land/papers";
 import { DriveBar, useDriveSync } from "@/components/land/drive-sync";
 import { SitePhotos } from "@/components/land/site-photos";
 import { photosOf, plotAt } from "@/land/photos";
+import { Divided } from "@/components/land/divided";
 import { PlotsToScale } from "@/components/land/plots-to-scale";
 import { LandMap } from "@/components/land/land-map";
 import { dueCount, Measurement, ParcelDetail } from "@/components/land/parcel-detail";
@@ -179,8 +180,17 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   const parcels = useMemo(() => filterParcels(pack, filter), [pack, filter]);
   const selected = pack.parcels.find((parcel) => parcel.id === selectedId);
   const lines = useMemo(() => linesOf(pack, highlight), [pack, highlight]);
-  const highlights = useMemo(() => highlightFeatures(lines, mapKind, { oldShort: t.oldShort, newShort: t.newShort }, selectedId), [lines, mapKind, selectedId, t]);
-  const sheet = useMemo(() => sheetFeatures(pack.sheets.filter((item) => mapKind === "both" || item.survey === mapKind)), [pack.sheets, mapKind]);
+  const divided = useMemo(() => (selected ? divisionsOf(pack, selected) : []), [pack, selected]);
+  const highlights = useMemo(() => {
+    const words = { oldShort: t.oldShort, newShort: t.newShort };
+    const beside = selected ? neighbourFeatures(selected, pointsOf(pack, selected.id, mapKind), t) : [];
+    // On both maps, a chosen plot is shown as the parts its old plot was divided into, in place of the usual colours there.
+    const parts = mapKind === "both" ? pieceFeatures(pack, divided) : [];
+    const covered = new Set([selectedId, ...parts.map((feature) => feature.properties?.parcelId)]);
+    const rest = highlightFeatures(lines, mapKind, words, parts.length ? undefined : selectedId).features.filter((feature) => !parts.length || !covered.has(feature.properties?.parcelId));
+    return { type: "FeatureCollection" as const, features: [...parts, ...beside, ...rest] };
+  }, [lines, mapKind, selected, selectedId, divided, pack, t]);
+  const sheet = useMemo(() => sheetFeatures(pack.sheets.filter((item) => mapKind === "both" || item.survey === mapKind), mapKind === "both"), [pack.sheets, mapKind]);
   const mapPins = useMemo(() => (highlight ? parcels.filter((parcel) => parcel.id === selectedId && !lines.some((line) => line.parcelId === parcel.id)) : parcels), [parcels, highlight, selectedId, lines]);
   // One outline per plot is enough: the one from the survey on screen. With a highlight on, only the chosen plot keeps its own.
   const mapShapes = useMemo(() => pack.shapes.filter((shape) => !shape.survey || ((shape.survey.map ?? mapKind) === (mapKind === "cadastral" ? "cadastral" : "revisional") && (!highlight || shape.parcelId === selectedId)) || (!highlight && mapKind === "satellite") || (mapKind === "both" && shape.parcelId === selectedId)), [pack.shapes, mapKind, highlight, selectedId]);
@@ -352,7 +362,8 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
               </div>
               {selected && !home && <p className="land-muted">{t.noHome}</p>}
             </div>
-            <p className="land-muted">{t.mapReads[mapKind]}{mapKind === "both" && <> <i className="land-key old" /> {t.oldLines} <i className="land-key now" /> {t.newLines}</>}</p>
+            <p className="land-muted">{t.mapReads[mapKind]}{mapKind === "both" && <> <i className="land-key old" /> {t.oldLines} <i className="land-key now" /> {t.addedLines}</>}</p>
+            {selected && divided.length > 0 && <Divided pack={pack} divisions={divided} parcel={selected} t={t} shown={mapKind === "both"} onShow={(ring) => { setMapKind("both"); focusOn(ring); showMap(); }} onSelect={(id) => select(id)} />}
             {highlight && <><ul className="land-legend">{parcelStatuses.filter((status) => lines.some((line) => line.status === status)).map((status) => <li key={status}><em className={`land-dot land-${status}`} /> {t.status[status]} ({new Set(lines.filter((line) => line.status === status).map((line) => line.parcelId)).size})</li>)}</ul><p className="land-muted">{t.highlightHelp}</p></>}
             {mapKind !== "satellite" && <p className="land-muted">{t.sheetNote}</p>}
             <div className="land-time">

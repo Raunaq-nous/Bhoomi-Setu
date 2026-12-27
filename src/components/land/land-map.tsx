@@ -56,8 +56,10 @@ const draftFeatures = (corners: Position[]) =>
 const FAR = 11.5;
 /** Lines and numbers of the first survey, when both surveys are on. */
 const OLD_COLOUR = "#FF9F1C";
+/** Boundaries that only the later survey has. */
+const ADDED_COLOUR = "#FF4FD8";
 const INDIA: Position = [82.5, 22.5];
-const statusColour = ["match", ["get", "status"], "held", "#7DC242", "part-sold", "#F2A23A", "sold", "#E5483B", "unclear", "#D9E33B", "#8FD3FF"] as unknown as string;
+const statusColour = ["case", ["has", "colour"], ["get", "colour"], ["match", ["get", "status"], "held", "#7DC242", "part-sold", "#F2A23A", "sold", "#E5483B", "unclear", "#D9E33B", "#8FD3FF"]] as unknown as string;
 
 const pinElement = (label: string, chosen: boolean, status: string) => {
   const element = document.createElement("button");
@@ -122,11 +124,12 @@ export function LandMap(props: LandMapProps) {
               { id: "shape-fill", type: "fill", source: "shapes", paint: { "fill-color": ["case", ["get", "survey"], "#FFD75E", "#C9F31D"], "fill-opacity": ["case", ["get", "chosen"], 0.35, 0.15] } },
               { id: "shape-line", type: "line", source: "shapes", filter: ["!", ["get", "survey"]], paint: { "line-color": "#C9F31D", "line-width": ["case", ["get", "chosen"], 4, 2] } },
               { id: "survey-line", type: "line", source: "shapes", filter: ["get", "survey"], paint: { "line-color": "#FFD75E", "line-dasharray": [2, 1.2], "line-width": ["case", ["get", "chosen"], 4, 2] } },
-              { id: "high-fill", type: "fill", source: "highlights", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": statusColour, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 15.5, ["case", ["has", "before"], 0, ["get", "chosen"], 0.6, ["get", "own"], 0.45, 0.3], 17.5, ["case", ["has", "before"], 0, 0.1]] } },
+              { id: "high-fill", type: "fill", source: "highlights", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": statusColour, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 15.5, ["case", ["has", "before"], 0, ["has", "piece"], 0.5, ["to-boolean", ["get", "chosen"]], 0.6, ["to-boolean", ["get", "own"]], 0.45, 0.3], 17.5, ["case", ["has", "before"], 0, ["has", "piece"], 0.45, 0.1]] } },
               { id: "sheet-casing", type: "line", source: "sheet-lines", minzoom: 11, paint: { "line-color": "#10130f", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 18, 4], "line-opacity": 0.55 } },
               { id: "sheet-line", type: "line", source: "sheet-lines", minzoom: 11, paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.4, 18, 1.8] } },
               { id: "sheet-old", type: "line", source: "sheet-lines", minzoom: 11, filter: ["==", ["get", "survey"], "cadastral"], layout: { visibility: "none" }, paint: { "line-color": OLD_COLOUR, "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.6, 18, 2.6] } },
-              { id: "high-line", type: "line", source: "highlights", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["case", ["has", "before"], OLD_COLOUR, ["get", "chosen"], "#ffffff", statusColour], "line-width": ["case", ["any", ["has", "before"], ["get", "chosen"]], 5, 2.5] } },
+              { id: "sheet-added", type: "line", source: "sheet-lines", minzoom: 11, filter: ["==", ["get", "survey"], "added"], paint: { "line-color": ADDED_COLOUR, "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 18, 3] } },
+              { id: "high-line", type: "line", source: "highlights", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["case", ["has", "before"], OLD_COLOUR, ["to-boolean", ["get", "chosen"]], "#ffffff", statusColour], "line-width": ["case", ["any", ["has", "before"], ["to-boolean", ["get", "chosen"]]], 5, 2.5] } },
               { id: "way", type: "line", source: "way", paint: { "line-color": "#ffffff", "line-width": 3, "line-dasharray": [1.5, 1.5] } },
               { id: "high-spot", type: "circle", source: "highlights", minzoom: FAR, filter: ["has", "spot"], paint: { "circle-color": statusColour, "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 4, 16, 8], "circle-stroke-color": "#1C1E1C", "circle-stroke-width": 1.5 } },
               { id: "sheet-label", type: "symbol", source: "sheet-labels", minzoom: 15.5, layout: { "text-field": ["get", "label"], "text-size": ["interpolate", ["linear"], ["zoom"], 15.5, 9, 18, 14], "text-padding": 1 }, paint: { "text-color": "#ffffff", "text-halo-color": "#10130f", "text-halo-width": 1.4 } },

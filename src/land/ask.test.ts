@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { addTold, ask, carryOver, factsOf, parcelSpots, spotsFor } from "@/land/ask";
 import { bundleDocuments, matchSources, packInZip, sortFiles, type NewDocument } from "@/land/documents";
 import { examplePack } from "@/land/example-pack";
-import { account, highlightFeatures, inMetres, linesOf, pointsOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
+import { areaDismil } from "@/land/measure";
+import { account, divisionsOf, highlightFeatures, inMetres, linesOf, neighbourFeatures, pieceColour, pieceFeatures, pointsOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
 import { readLandPack, type LandPack } from "@/land/pack";
 import { linesToSend, readCitations, writeAnswer } from "@/land/written-answer";
 import { readZip, writeZip } from "@/land/zip";
@@ -79,6 +80,34 @@ describe("highlights and sheets", () => {
     expect(before()).toBe(0);
     expect(before("demo-101")).toBe(1);
     expect(pointsOf(examplePack, "demo-101", "both")).toEqual(pointsOf(examplePack, "demo-101", "revisional"));
+  });
+  it("divides an old plot into parts that cover the same land", () => {
+    const parcel = examplePack.parcels.find((item) => item.id === "demo-102")!;
+    const [division] = divisionsOf(examplePack, parcel);
+    expect(division.old).toBe("145");
+    expect(areaDismil(division.ring)).toBeCloseTo(division.dismil, 0);
+    expect(division.pieces.reduce((sum, piece) => sum + areaDismil(piece.ring), 0)).toBeCloseTo(areaDismil(division.ring), 3);
+    const features = pieceFeatures(examplePack, [division]);
+    expect(features.filter((item) => item.properties?.piece).map((item) => [item.properties?.parcelId, item.properties?.colour])).toEqual([["demo-102", pieceColour(0)], ["", pieceColour(1)]]);
+    expect(features.at(-1)?.properties?.before).toBe(true);
+    expect(divisionsOf(examplePack, examplePack.parcels[0])).toEqual([]);
+    expect(divisionsOf(examplePack, { ...parcel, oldPlots: [], oldOnMaps: [{ plot: "145", percent: 90 }] })).toHaveLength(1);
+  });
+  it("draws added boundaries only when asked", () => {
+    const sheet = { ...examplePack.sheets[1], added: [[0, 0, 10, 0]] };
+    expect(sheetFeatures([sheet]).lines.features).toHaveLength(1);
+    expect(sheetFeatures([sheet], true).lines.features.map((item) => item.properties?.survey)).toEqual(["revisional", "added"]);
+  });
+  it("writes each neighbour on its own side of the plot", () => {
+    const side = { north: "North", south: "South", east: "East", west: "West" };
+    const parcel = examplePack.parcels[0];
+    const points = pointsOf(examplePack, parcel.id, "revisional");
+    const names = neighbourFeatures(parcel, points, side);
+    expect(names.map((item) => item.properties?.label)).toEqual(["North: Demo Road", "South: Demo Meera", "East: Pond", "West: Demo Kiran"]);
+    const at = (index: number) => (names[index].geometry as GeoJSON.Point).coordinates;
+    expect(at(0)[1]).toBeGreaterThan(Math.max(...points.map(([, y]) => y)));
+    expect(at(3)[0]).toBeLessThan(Math.min(...points.map(([x]) => x)));
+    expect(neighbourFeatures({ ...parcel, boundaries: [] }, points, side)).toEqual([]);
   });
   it("keeps the starting place the person chose when a newer file is opened", () => {
     const mine = { ...examplePack, home: { name: "My gate", position: [69.8, 23.95] as [number, number], chosen: true } };

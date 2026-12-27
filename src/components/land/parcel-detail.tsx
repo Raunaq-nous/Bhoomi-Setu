@@ -50,6 +50,8 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
   const findings = pack.findings.filter((item) => item.parcelIds.includes(parcel.id) && !item.settled);
   const comparison = compareAreas(parcel);
   const worked = oldOnMaps(parcel);
+  /** The papers behind a line at the top, taken from the areas that name it. */
+  const from = (match: (item: LandParcel["areas"][number]) => boolean) => [...new Set(parcel.areas.filter(match).flatMap((item) => item.sourceIds))];
   const spot = own[0] ? centreOf(own[0].corners) : parcel.pin?.position ?? (survey[0] && centreOf(survey[0].corners));
   const compareWith = parcel.areas.filter((item) => item.kind === "recorded" || item.kind === "declared");
   return (
@@ -62,11 +64,11 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
       </header>
 
       <dl className="land-facts">
-        {parcel.khata && <div><dt>{t.khata}</dt><dd>{parcel.khata}</dd></div>}
-        {parcel.oldPlots.length > 0 && <div><dt>{t.oldPlot}</dt><dd>{parcel.oldPlots.join(", ")}</dd></div>}
+        {parcel.khata && <div><dt>{t.khata}</dt><dd>{parcel.khata}<Sources pack={pack} ids={from((item) => item.kind === "recorded" && item.label.includes(parcel.khata!))} t={t} /></dd></div>}
+        {parcel.oldPlots.length > 0 && <div><dt>{t.oldPlot}</dt><dd>{parcel.oldPlots.join(", ")}<Sources pack={pack} ids={from((item) => parcel.oldPlots.some((plot) => item.label.includes(`old plot ${plot}`)))} t={t} /></dd></div>}
         {worked.length > 0 && <div><dt>{t.oldFromMaps}</dt><dd>{worked.map((item) => `${item.plot} (${item.percent}%)`).join(", ")}<small className="land-muted"> {parcel.oldPlots.length === 0 ? t.oldNoPaper : worked.some((item) => parcel.oldPlots.includes(item.plot)) ? t.oldAgrees : t.oldDiffers}</small></dd></div>}
         {parcel.recordedHolder && <div><dt>{t.recordedHolder}</dt><dd>{parcel.recordedHolder.name}<Sources pack={pack} ids={parcel.recordedHolder.sourceIds} t={t} /></dd></div>}
-        {parcel.declaredBy.length > 0 && <div><dt>{t.declaredBy}</dt><dd>{parcel.declaredBy.join(", ")}</dd></div>}
+        {parcel.declaredBy.length > 0 && <div><dt>{t.declaredBy}</dt><dd>{parcel.declaredBy.join(", ")}<Sources pack={pack} ids={from((item) => item.kind === "declared")} t={t} /></dd></div>}
       </dl>
 
       <h3>{t.evidence}</h3>
