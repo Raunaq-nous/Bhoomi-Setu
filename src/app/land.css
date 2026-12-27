@@ -173,3 +173,8 @@
 .land-divided h3{margin:0 0 6px}
 .land-divided td small{display:block}
 .land-divided .land-link{display:inline;width:auto}
+.land-trace ol{margin:10px 0;padding-left:20px;display:grid;gap:10px}
+.land-trace li p{margin:2px 0}
+.land-trace .land-link{display:inline;width:auto}
+.land-guide{padding-left:20px;margin:8px 0 12px}
+.land-card .chip[aria-pressed=true]{background:#1C1E1C;color:#fff}

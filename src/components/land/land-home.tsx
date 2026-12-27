@@ -18,12 +18,13 @@ import { DriveBar, useDriveSync } from "@/components/land/drive-sync";
 import { SitePhotos } from "@/components/land/site-photos";
 import { photosOf, plotAt } from "@/land/photos";
 import { Divided } from "@/components/land/divided";
+import { TraceTab } from "@/components/land/trace-tab";
 import { PlotsToScale } from "@/components/land/plots-to-scale";
 import { LandMap } from "@/components/land/land-map";
 import { dueCount, Measurement, ParcelDetail } from "@/components/land/parcel-detail";
 import { CasesTab, FindingsTab, HistoryTab, PapersTab } from "@/components/land/land-tabs";
 
-type Tab = "map" | "ask" | "cases" | "findings" | "history" | "papers";
+type Tab = "map" | "trace" | "ask" | "cases" | "findings" | "history" | "papers";
 type Draft = { corners: Position[]; parcelId?: string; shapeId?: string; walked: boolean };
 type Overlay = { name: string; image: Blob; url: string; corners: Position[]; opacity: number; moving: boolean };
 
@@ -240,11 +241,11 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
     if (scroll && window.matchMedia("(max-width: 900px)").matches) setTimeout(showMap, 50);
   };
 
-  const goTo = ({ parcelId, map, position }: MapTarget) => {
+  const goTo = ({ parcelId, map, position, points }: MapTarget) => {
     setMapKind(map);
     setTab("map");
     if (parcelId) setSelectedId(parcelId);
-    focusOn(position ? [position] : parcelId ? parcelPoints(parcelId, map) : []);
+    focusOn(points?.length ? points : position ? [position] : parcelId ? parcelPoints(parcelId, map) : []);
     setTimeout(showMap, 50);
   };
   const placePhoto = (id: string) => {
@@ -321,7 +322,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   return (
     <>
       <div className="land-tabs" role="group" aria-label={t.title}>
-        {(["map", "ask", "cases", "findings", "history", "papers"] as const).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{t.tabs[key]}{counts[key] ? <span className="land-count">{counts[key]}</span> : null}</button>)}
+        {(["map", "trace", "ask", "cases", "findings", "history", "papers"] as const).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{t.tabs[key]}{counts[key] ? <span className="land-count">{counts[key]}</span> : null}</button>)}
       </div>
 
       <div className="land-work" hidden={tab !== "map"}>
@@ -429,6 +430,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
         </div>
       </div>
 
+      {tab === "trace" && <TraceTab pack={pack} t={t} onParcel={(id) => select(id, true)} onMap={goTo} onTab={setTab} />}
       {tab === "ask" && <AskTab pack={pack} t={t} today={today} onChange={onChange} onParcel={(id) => select(id, true)} onMap={goTo} />}
       {tab === "cases" && <CasesTab {...common} onCheck={(id, check) => onChange({ ...pack, cases: pack.cases.map((item) => (item.id === id ? { ...item, checks: [...item.checks, check] } : item)) })} />}
       {tab === "findings" && <FindingsTab {...common} onSettle={(id, note) => onChange({ ...pack, findings: pack.findings.map((item) => (item.id === id ? { ...item, settled: note ? { date: today, note } : undefined } : item)) })} />}

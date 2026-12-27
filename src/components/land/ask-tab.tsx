@@ -81,7 +81,7 @@ function Written({ pack, question, facts, t }: { pack: LandPack; question: strin
   );
 }
 
-export type MapTarget = { parcelId?: string; map: "satellite" | SurveyKind; position?: Position };
+export type MapTarget = { parcelId?: string; map: "satellite" | "both" | SurveyKind; position?: Position; /** What to fit on the screen, if not the plot itself. */ points?: Position[] };
 
 export function AskTab({ pack, t, today, onChange, onParcel, onMap }: { pack: LandPack; t: LandCopy; today: string; onChange: (pack: LandPack) => void; onParcel: (id: string) => void; onMap: (target: MapTarget) => void }) {
   const { documents, open } = usePapers();
