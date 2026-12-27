@@ -145,8 +145,10 @@ export function carryOver(old: LandPack, next: LandPack): LandPack {
     sources: [...next.sources, ...told],
     shapes: [...next.shapes, ...shapes],
     parcels: next.parcels.map((parcel) => {
-      const notes = old.parcels.find((other) => other.id === parcel.id)?.notes.filter((note) => note.sourceIds.some((id) => toldIds.has(id)) && !parcel.notes.some((known) => known.text === note.text && known.sourceIds.join() === note.sourceIds.join())) ?? [];
-      return notes.length ? { ...parcel, notes: [...parcel.notes, ...notes] } : parcel;
+      const before = old.parcels.find((other) => other.id === parcel.id);
+      const register = [...(parcel.register ?? []), ...(before?.register ?? []).filter((entry) => !parcel.register?.some((known) => JSON.stringify(known) === JSON.stringify(entry)))].sort((a, b) => a.date.localeCompare(b.date));
+      const notes = before?.notes.filter((note) => note.sourceIds.some((id) => toldIds.has(id)) && !parcel.notes.some((known) => known.text === note.text && known.sourceIds.join() === note.sourceIds.join())) ?? [];
+      return notes.length || register.length ? { ...parcel, notes: [...parcel.notes, ...notes], ...(register.length ? { register } : {}) } : parcel;
     }),
     cases: next.cases.map((item) => {
       const checks = old.cases.find((other) => other.id === item.id)?.checks.filter((check) => !item.checks.some((known) => known.date === check.date && known.result === check.result)) ?? [];

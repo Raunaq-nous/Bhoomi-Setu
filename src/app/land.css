@@ -36,7 +36,7 @@
 .land-marks{display:flex;align-items:center;gap:5px;flex:none}
 .land-marks i{font-style:normal}
 .land-dot{width:10px;height:10px;border-radius:50%;background:var(--status,#8a8f88)}
-.land-held{--status:#7DC242}.land-part-sold{--status:#F2A23A}.land-sold{--status:#E5483B}.land-unclear{--status:#D9E33B}.land-record-only{--status:#8FD3FF}
+.land-held{--status:#7DC242}.land-part-sold{--status:#F2A23A}.land-sold{--status:#E5483B}.land-unclear{--status:#D9E33B}.land-record-only{--status:#8FD3FF}.land-neighbour{--status:#C9B8FF}
 .land-status{display:inline-block;background:var(--status,#A9AFA6);color:#1C1E1C;border-radius:6px;padding:2px 8px;font-size:12px}
 .land-stage{padding:10px}
 .land-map{position:relative;height:min(62vh,600px);min-height:340px;border-radius:10px;overflow:hidden}

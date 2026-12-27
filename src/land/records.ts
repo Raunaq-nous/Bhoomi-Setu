@@ -49,7 +49,7 @@ export function caseIsDue(item: LandCase, today: string): boolean {
 export type ParcelFilter = { search: string; placeId: string; status: ParcelStatus | "" };
 
 /** Land that may still be held comes before land that only appears in old records. */
-const LIST_ORDER: ParcelStatus[] = ["held", "part-sold", "unclear", "sold", "record-only"];
+const LIST_ORDER: ParcelStatus[] = ["held", "part-sold", "unclear", "sold", "record-only", "neighbour"];
 
 export function filterParcels(pack: LandPack, { search, placeId, status }: ParcelFilter): LandParcel[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -57,7 +57,7 @@ export function filterParcels(pack: LandPack, { search, placeId, status }: Parce
   return pack.parcels.filter((parcel) => {
     if (placeId && parcel.placeId !== placeId) return false;
     if (status && parcel.status !== status) return false;
-    const haystack = [parcel.plot, ...parcel.oldPlots, ...(parcel.oldOnMaps ?? []).map((item) => item.plot), parcel.khata, parcel.localName, parcel.recordedHolder?.name, ...parcel.declaredBy, places.get(parcel.placeId)].join(" ").toLowerCase();
+    const haystack = [parcel.plot, ...parcel.oldPlots, ...(parcel.oldOnMaps ?? []).map((item) => item.plot), parcel.khata, parcel.localName, parcel.recordedHolder?.name, ...(parcel.register ?? []).map((entry) => entry.holder), ...parcel.notes.map((note) => note.text), ...parcel.declaredBy, places.get(parcel.placeId)].join(" ").toLowerCase();
     return words.every((word) => haystack.includes(word));
   }).sort((a, b) => LIST_ORDER.indexOf(a.status) - LIST_ORDER.indexOf(b.status));
 }

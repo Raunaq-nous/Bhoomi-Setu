@@ -59,7 +59,7 @@ const OLD_COLOUR = "#FF9F1C";
 /** Boundaries that only the later survey has. */
 const ADDED_COLOUR = "#FF4FD8";
 const INDIA: Position = [82.5, 22.5];
-const statusColour = ["case", ["has", "colour"], ["get", "colour"], ["match", ["get", "status"], "held", "#7DC242", "part-sold", "#F2A23A", "sold", "#E5483B", "unclear", "#D9E33B", "#8FD3FF"]] as unknown as string;
+const statusColour = ["case", ["has", "colour"], ["get", "colour"], ["match", ["get", "status"], "held", "#7DC242", "part-sold", "#F2A23A", "sold", "#E5483B", "unclear", "#D9E33B", "neighbour", "#C9B8FF", "#8FD3FF"]] as unknown as string;
 
 const pinElement = (label: string, chosen: boolean, status: string) => {
   const element = document.createElement("button");

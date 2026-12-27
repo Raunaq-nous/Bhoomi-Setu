@@ -17,7 +17,7 @@ export type Position = z.infer<typeof positionSchema>;
 
 const httpsUrl = z.string().regex(/^https:\/\//, "Links must start with https://");
 
-export const parcelStatuses = ["held", "part-sold", "sold", "unclear", "record-only"] as const;
+export const parcelStatuses = ["held", "part-sold", "sold", "unclear", "record-only", "neighbour"] as const;
 export const areaKinds = ["recorded", "declared", "partition", "deed", "rent-roll", "family"] as const;
 /** cadastral: the 1890s survey with old plot numbers. revisional: the later survey with the numbers in use now. */
 export const surveyKinds = ["cadastral", "revisional"] as const;
@@ -53,6 +53,8 @@ const parcelSchema = z.object({
   status: z.enum(parcelStatuses),
   recordedHolder: z.object({ name: text, sourceIds }).optional(),
   declaredBy: z.array(text).default([]),
+  /** What a person read in the government register for this plot, newest last. The register asks for a code, so nothing here is fetched by the app. */
+  register: z.array(z.object({ date: partialDate, holder: text, jamabandi: text.optional(), dismil: z.number().positive().optional(), note: text.optional() })).optional(),
   areas: z.array(areaSchema).default([]),
   boundaries: z.array(boundarySchema).default([]),
   pin: z.object({ position: positionSchema, note: text.optional(), sourceIds }).optional(),
@@ -153,6 +155,8 @@ const highlightSchema = z.object({
   id: text,
   title: text,
   detail: text.optional(),
+  /** Land of other people around the family's plots. Shown only when chosen, and never counted with the family's land. */
+  around: z.boolean().optional(),
   sourceIds,
   items: z.array(z.object({
     parcelId: text,

@@ -47,6 +47,16 @@ describe("asking", () => {
     expect(next.findings[0].settled?.note).toBe("Measured.");
     expect(readLandPack(JSON.stringify(next)).ok).toBe(true);
     expect(carryOver(next, next).parcels[0].notes).toHaveLength(next.parcels[0].notes.length);
+    const seen = { date: "2026-02-01", holder: "Demo Ravi", jamabandi: "7" };
+    const checked = { ...examplePack, parcels: examplePack.parcels.map((parcel, index) => (index === 0 ? { ...parcel, register: [seen] } : parcel)) };
+    expect(carryOver(checked, examplePack).parcels[0].register).toEqual([seen]);
+    expect(carryOver(checked, checked).parcels[0].register).toEqual([seen]);
+  });
+  it("keeps land around the family's plots out of the family's total", () => {
+    const [first, ...rest] = examplePack.highlights;
+    const pack = { ...examplePack, highlights: [{ ...first, around: true }, ...rest] };
+    expect(linesOf(pack, "all").some((line) => line.group.id === first.id)).toBe(false);
+    expect(linesOf(pack, first.id)).toHaveLength(first.items.length);
   });
 });
 

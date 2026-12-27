@@ -266,7 +266,7 @@ function LandWorkspace({ pack, store, onChange }: { pack: LandPack; store: LandS
     return { type: "FeatureCollection" as const, features: [...parts, ...beside, ...rest] };
   }, [lines, mapKind, selected, selectedId, divided, pack, t]);
   const sheet = useMemo(() => sheetFeatures(pack.sheets.filter((item) => mapKind === "both" || item.survey === mapKind), mapKind === "both"), [pack.sheets, mapKind]);
-  const mapPins = useMemo(() => (highlight ? parcels.filter((parcel) => parcel.id === selectedId && !lines.some((line) => line.parcelId === parcel.id)) : parcels), [parcels, highlight, selectedId, lines]);
+  const mapPins = useMemo(() => (highlight ? parcels.filter((parcel) => parcel.id === selectedId && !lines.some((line) => line.parcelId === parcel.id)) : parcels.filter((parcel) => parcel.status !== "neighbour" || filter.status === "neighbour" || parcel.id === selectedId)), [parcels, highlight, selectedId, lines, filter.status]);
   // One outline per plot is enough: the one from the survey on screen. With a highlight on, only the chosen plot keeps its own.
   const mapShapes = useMemo(() => pack.shapes.filter((shape) => !shape.survey || ((shape.survey.map ?? mapKind) === (mapKind === "cadastral" ? "cadastral" : "revisional") && (!highlight || shape.parcelId === selectedId)) || (!highlight && mapKind === "satellite") || (mapKind === "both" && shape.parcelId === selectedId)), [pack.shapes, mapKind, highlight, selectedId]);
   const villages = useMemo(() => pack.places.flatMap((place) => {

@@ -9,7 +9,7 @@ export type Line = HighlightItem & { key: string; status: ParcelStatus; parcel: 
 
 export function linesOf(pack: LandPack, choice: string): Line[] {
   const parcels = new Map(pack.parcels.map((parcel) => [parcel.id, parcel]));
-  return pack.highlights.filter((group) => choice === "all" || group.id === choice)
+  return pack.highlights.filter((group) => (choice === "all" ? !group.around : group.id === choice))
     .flatMap((group) => group.items.map((item, index) => { const parcel = parcels.get(item.parcelId)!; return { ...item, key: `${group.id}/${index}`, status: parcel.status, parcel, group }; }));
 }
 

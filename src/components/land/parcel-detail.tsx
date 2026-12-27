@@ -8,6 +8,7 @@ import { caseIsDue, compareAreas, eventsForParcel } from "@/land/records";
 import type { LandCopy } from "@/land/copy";
 import { AddDetail, Evidence, type MapTarget } from "@/components/land/ask-tab";
 import { PaperLink, ParcelPapers } from "@/components/land/papers";
+import { RegisterCheck } from "@/components/land/register-check";
 
 /** Names each paper behind a fact, and links to it when the pack has a link. */
 export function Sources({ pack, ids, t }: { pack: LandPack; ids: string[]; t: LandCopy }) {
@@ -84,6 +85,8 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
       </div>
       <p className="land-muted">{parcel.pin ? t.pinNote : shapes.length ? null : t.noPin}{parcel.pin && <Sources pack={pack} ids={parcel.pin.sourceIds} t={t} />}</p>
       {parcel.pin?.note && <p className="land-muted">{parcel.pin.note}</p>}
+
+      {(parcel.status === "neighbour" || parcel.register) && <RegisterCheck key={parcel.id} pack={pack} parcel={parcel} today={today} t={t} onChange={onChange} />}
 
       {parcel.areas.length > 0 && (
         <Section title={t.areas}>

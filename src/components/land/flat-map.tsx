@@ -14,7 +14,7 @@ const tint = (feature: GeoJSON.Feature): string => feature.properties?.colour ??
 const TILE = 256;
 /** Lines are kept in the pixels of this zoom, near their own origin, so that they stay sharp when enlarged. */
 const LINE_ZOOM = 16;
-const COLOURS: Record<string, string> = { held: "#7DC242", "part-sold": "#F2A23A", sold: "#E5483B", unclear: "#D9E33B", "record-only": "#8FD3FF" };
+const COLOURS: Record<string, string> = { held: "#7DC242", "part-sold": "#F2A23A", sold: "#E5483B", unclear: "#D9E33B", "record-only": "#8FD3FF", neighbour: "#C9B8FF" };
 const INDIA: Position = [82.5, 22.5];
 const clamp = (zoom: number) => Math.min(21, Math.max(1, zoom));
 
