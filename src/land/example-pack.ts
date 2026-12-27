@@ -65,6 +65,12 @@ export const examplePack: LandPack = landPackSchema.parse({
     { id: "cs", placeId: "namakpur", survey: "cadastral", title: "Demo first survey sheet", origin: [69.799, 23.949], lines: [[0, 600, 3000, 0], [0, 1200, 3000, 0], [0, 2200, 3000, 0], [600, 0, 0, 2600], [1500, 0, 0, 2600], [2700, 0, 0, 2600]], labels: [[1000, 900, "44"], [2100, 1700, "145"], [1000, 1700, "151"]], sourceIds: ["old-map"] },
     { id: "rs", placeId: "namakpur", survey: "revisional", title: "Demo later survey sheet", origin: [69.799, 23.949], lines: [[0, 700, 3000, 0], [0, 1200, 3000, 0], [0, 2200, 3000, 0], [700, 0, 0, 2600], [1300, 0, 0, 2600], [2700, 0, 0, 2600]], labels: [[1000, 950, "101"], [2000, 1700, "102"]], sourceIds: ["old-map"] },
   ],
+  divisions: [
+    { placeId: "namakpur", old: "145", dismil: 335.07, ring: [[69.8005, 23.9502], [69.8017, 23.9502], [69.8017, 23.9512], [69.8005, 23.9512]], sourceIds: ["old-map"], pieces: [
+      { plot: "102", percent: 60, dismil: 201.04, inside: 100, ring: [[69.8005, 23.9502], [69.80122, 23.9502], [69.80122, 23.9512], [69.8005, 23.9512]] },
+      { plot: "103", percent: 40, dismil: 134.03, inside: 100, ring: [[69.80122, 23.9502], [69.8017, 23.9502], [69.8017, 23.9512], [69.80122, 23.9512]] },
+    ] },
+  ],
   highlights: [
     {
       id: "asha", title: "Demo Asha and Demo Meera, partition of 1991", detail: "Three lines of the invented partition paper.", sourceIds: ["partition"],

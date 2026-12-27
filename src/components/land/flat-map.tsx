@@ -8,6 +8,8 @@ import { isInside } from "@/land/photos";
 import type { LandMapProps } from "@/components/land/land-map";
 
 const OLD_COLOUR = "#FF9F1C";
+const ADDED_COLOUR = "#FF4FD8";
+const tint = (feature: GeoJSON.Feature): string => feature.properties?.colour ?? COLOURS[feature.properties?.status] ?? "#8FD3FF";
 
 const TILE = 256;
 /** Lines are kept in the pixels of this zoom, near their own origin, so that they stay sharp when enlarged. */
@@ -119,8 +121,8 @@ export function FlatMap(props: LandMapProps) {
       if (feature.properties?.before) continue;
       ringPath((feature.geometry as GeoJSON.Polygon).coordinates[0] as Position[]);
       // Close in, the ground matters more than the colour, and the outline is enough.
-      context.globalAlpha = view.zoom > 17.5 ? 0.12 : feature.properties?.chosen ? 0.6 : feature.properties?.own ? 0.45 : 0.3;
-      context.fillStyle = COLOURS[feature.properties?.status];
+      context.globalAlpha = feature.properties?.piece ? 0.45 : view.zoom > 17.5 ? 0.12 : feature.properties?.chosen ? 0.6 : feature.properties?.own ? 0.45 : 0.3;
+      context.fillStyle = tint(feature);
       context.fill();
     }
     context.globalAlpha = 1;
@@ -133,12 +135,12 @@ export function FlatMap(props: LandMapProps) {
       context.scale(scale, scale);
       const thick = view.zoom < 14 ? 0.5 : view.zoom < 16.5 ? 1 : 1.6;
       if (!dark && view.zoom > 14) { context.strokeStyle = "rgba(16,19,15,.55)"; context.lineWidth = (thick + 2) / scale; context.stroke(path); }
-      context.strokeStyle = both && survey === "cadastral" ? OLD_COLOUR : dark ? "#3b3a33" : "#ffffff";
+      context.strokeStyle = survey === "added" ? ADDED_COLOUR : both && survey === "cadastral" ? OLD_COLOUR : dark ? "#3b3a33" : "#ffffff";
       context.lineWidth = thick / scale;
       context.stroke(path);
       context.restore();
     }
-    for (const feature of areas) { ringPath((feature.geometry as GeoJSON.Polygon).coordinates[0] as Position[]); context.strokeStyle = feature.properties?.before ? OLD_COLOUR : feature.properties?.chosen ? "#ffffff" : COLOURS[feature.properties?.status]; context.lineWidth = feature.properties?.chosen || feature.properties?.before ? 5 : view.zoom < 14 ? 1.5 : 2.5; context.stroke(); }
+    for (const feature of areas) { ringPath((feature.geometry as GeoJSON.Polygon).coordinates[0] as Position[]); context.strokeStyle = feature.properties?.before ? OLD_COLOUR : feature.properties?.chosen ? "#ffffff" : tint(feature); context.lineWidth = feature.properties?.chosen || feature.properties?.before ? 5 : view.zoom < 14 ? 1.5 : 2.5; context.stroke(); }
     for (const shape of shapes) { ringPath(shape.corners); context.setLineDash(shape.survey ? [8, 5] : []); context.strokeStyle = shape.survey ? "#FFD75E" : "#C9F31D"; context.lineWidth = shape.parcelId && shape.parcelId === selectedId ? 4 : 2; context.stroke(); }
     context.setLineDash([]);
 
@@ -160,7 +162,7 @@ export function FlatMap(props: LandMapProps) {
       [label, other].forEach((words, index) => { if (!words) return; context.strokeText(words, x, y + index * font * 1.2); context.fillText(words, x, y + index * font * 1.2); });
     };
     for (const feature of highlights.features) if (feature.properties?.spot && view.zoom > 11) { const [x, y] = at((feature.geometry as GeoJSON.Point).coordinates as Position); context.beginPath(); context.arc(x, y, 6, 0, 7); context.fillStyle = COLOURS[feature.properties.status]; context.fill(); context.strokeStyle = "#1C1E1C"; context.lineWidth = 1.5; context.stroke(); }
-    if (view.zoom >= 14.5) for (const feature of highlights.features) if (feature.geometry.type === "Point") write(feature, 14, "#1C1E1C", COLOURS[feature.properties?.status]);
+    if (view.zoom >= 14.5) for (const feature of highlights.features) if (feature.geometry.type === "Point") write(feature, 14, "#1C1E1C", tint(feature));
     if (view.zoom >= 16) for (const feature of sheet.labels.features) write(feature, 12, both && feature.properties?.survey === "cadastral" ? (dark ? "#a85a00" : OLD_COLOUR) : dark ? "#2b2a25" : "#ffffff", dark ? "#F4EFE2" : "#10130f");
     if (way.length > 1) { const [from, to] = [at(way[0]), at(way[1])]; context.beginPath(); context.moveTo(...from); context.lineTo(...to); context.setLineDash([6, 6]); context.strokeStyle = "#ffffff"; context.lineWidth = 3; context.stroke(); context.setLineDash([]); }
     if (draft && draft.length > 1) { ringPath(draft); context.fillStyle = "rgba(255,255,255,.25)"; context.fill(); context.strokeStyle = "#ffffff"; context.lineWidth = 3; context.stroke(); }

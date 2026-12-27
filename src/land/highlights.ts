@@ -1,6 +1,6 @@
 import { parcelSpots } from "@/land/ask";
 import { centreOf, SQUARE_METRES_PER_DISMIL } from "@/land/measure";
-import type { Highlight, HighlightItem, LandPack, LandParcel, ParcelStatus, Position, SurveyKind, SurveySheet } from "@/land/pack";
+import type { Division, Highlight, HighlightItem, LandPack, LandParcel, ParcelStatus, Position, SurveyKind, SurveySheet } from "@/land/pack";
 
 /** both: the first survey and the later one together. */
 export type MapKind = "satellite" | "both" | SurveyKind;
@@ -19,6 +19,44 @@ export const ringsOn = (line: HighlightItem, map: MapKind): Position[][] => (map
 /** Below this share an old number is more likely the few metres the two maps are apart than a real part of the plot. */
 const REAL_SHARE = 15;
 export const oldOnMaps = (parcel: LandParcel) => (parcel.oldOnMaps ?? []).filter((item) => item.percent >= REAL_SHARE);
+
+const figures = (values: string[]) => values.flatMap((value) => value.match(/\d+/g) ?? []);
+/** The old plots that this plot was cut from, or that it is. */
+export function divisionsOf(pack: LandPack, parcel: LandParcel): Division[] {
+  const old = new Set([...figures(parcel.oldPlots), ...oldOnMaps(parcel).map((item) => item.plot)]);
+  return (pack.divisions ?? []).filter((item) => item.placeId === parcel.placeId && old.has(item.old));
+}
+export const pieceParcel = (pack: LandPack, placeId: string, plot?: string): LandParcel | undefined => (plot ? pack.parcels.find((parcel) => parcel.placeId === placeId && !parcel.plot.startsWith("Old") && parcel.plot === plot) ?? pack.parcels.find((parcel) => parcel.placeId === placeId && !parcel.plot.startsWith("Old") && figures([parcel.plot]).includes(plot)) : undefined);
+
+/** Told apart by lightness as well as hue. Pieces after the last colour start again from the first. */
+export const PIECE_COLOURS = ["#56B4E9", "#F0E442", "#CC79A7", "#009E73", "#E69F00", "#B8A1FF", "#FF7F6B", "#A6D854"];
+export const pieceColour = (index: number) => PIECE_COLOURS[index % PIECE_COLOURS.length];
+
+/** Each part of a divided old plot in its own colour, with the old plot's edge around them. */
+export function pieceFeatures(pack: LandPack, divisions: Division[]): GeoJSON.Feature[] {
+  const area = (ring: Position[]): GeoJSON.Polygon => ({ type: "Polygon", coordinates: [[...ring, ring[0]]] });
+  return divisions.flatMap((division) => [
+    ...division.pieces.flatMap((piece, index): GeoJSON.Feature[] => {
+      const properties = { parcelId: pieceParcel(pack, division.placeId, piece.plot)?.id ?? "", colour: pieceColour(index) };
+      return [
+        { type: "Feature", properties: { ...properties, piece: true }, geometry: area(piece.ring) },
+        { type: "Feature", properties: { ...properties, label: piece.plot ?? "?", other: `${piece.percent}%` }, geometry: { type: "Point", coordinates: centreOf(piece.ring) } },
+      ];
+    }),
+    { type: "Feature", properties: { parcelId: "", before: true }, geometry: area(division.ring) },
+  ]);
+}
+
+/** The neighbours a paper names, written on their side of the plot. */
+export function neighbourFeatures(parcel: LandParcel, points: Position[], words: Record<"north" | "south" | "east" | "west", string>): GeoJSON.Feature[] {
+  const named = parcel.boundaries[0];
+  if (!named || points.length < 3) return [];
+  const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+  const [west, east, south, north] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x, y, gap] = [(west + east) / 2, (south + north) / 2, 0.00006];
+  const spots: Record<keyof typeof words, Position> = { north: [x, north + gap], south: [x, south - gap], east: [east + gap, y], west: [west - gap, y] };
+  return (Object.keys(spots) as (keyof typeof words)[]).flatMap((side) => (named[side] ? [{ type: "Feature" as const, properties: { parcelId: "", colour: "#ffffff", label: `${words[side]}: ${named[side]}` }, geometry: { type: "Point" as const, coordinates: spots[side] } }] : []));
+}
 
 /** The plot's other number, under the one that belongs to the outline. ≈ marks a number worked out from the maps. */
 function otherNumber(line: Line, shown: "old" | "new", words: { oldShort: string; newShort: string }): string {
@@ -79,15 +117,15 @@ export const account = (lines: Line[]) => ({
   missing: lines.filter((line) => !line.old.length && !line.now.length),
 });
 
-export function sheetFeatures(sheets: SurveySheet[]): { lines: GeoJSON.FeatureCollection; labels: GeoJSON.FeatureCollection } {
+export function sheetFeatures(sheets: SurveySheet[], withAdded = false): { lines: GeoJSON.FeatureCollection; labels: GeoJSON.FeatureCollection } {
   const place = (sheet: SurveySheet, x: number, y: number): Position => [sheet.origin[0] + x / 1e6, sheet.origin[1] + y / 1e6];
   return {
-    lines: { type: "FeatureCollection", features: sheets.map((sheet) => ({ type: "Feature", properties: { survey: sheet.survey }, geometry: { type: "MultiLineString", coordinates: sheet.lines.map((line) => {
+    lines: { type: "FeatureCollection", features: sheets.flatMap((sheet) => [{ kind: sheet.survey as string, paths: sheet.lines }, ...(withAdded && sheet.added?.length ? [{ kind: "added", paths: sheet.added }] : [])].map(({ kind, paths }) => ({ type: "Feature" as const, properties: { survey: kind }, geometry: { type: "MultiLineString" as const, coordinates: paths.map((line) => {
       let [x, y] = line;
       const points = [place(sheet, x, y)];
       for (let index = 2; index + 1 < line.length; index += 2) { x += line[index]; y += line[index + 1]; points.push(place(sheet, x, y)); }
       return points;
-    }) } })) },
+    }) } }))) },
     labels: { type: "FeatureCollection", features: sheets.flatMap((sheet) => sheet.labels.map(([x, y, label]): GeoJSON.Feature => ({ type: "Feature", properties: { label, survey: sheet.survey }, geometry: { type: "Point", coordinates: place(sheet, x, y) } }))) },
   };
 }
