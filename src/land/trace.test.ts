@@ -18,6 +18,8 @@ describe("following a line of a paper to the land", () => {
   });
   it("tells apart the ways in which the maps do not support a paper", () => {
     expect(verdict({ nowPlots: ["101"] })).toBe("differs");
+    const small = { ...examplePack, divisions: examplePack.divisions!.map((item) => ({ ...item, pieces: item.pieces.map((piece) => ({ ...piece, percent: piece.plot === "102" ? 1 : 99, dismil: piece.plot === "102" ? 3 : 330, inside: 100 })) })) };
+    expect(verdict({ dismil: 3 }, small)).toBe("agrees");
     expect(verdict({ dismil: 300 })).toBe("too-big");
     expect(verdict({ dismil: 215 })).toBe("agrees");
     expect(verdict({ nowPlots: [] })).toBe("no-new");

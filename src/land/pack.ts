@@ -164,6 +164,8 @@ const highlightSchema = z.object({
     nowPlots: z.array(text).default([]),
     old: z.array(ring).default([]),
     now: z.array(ring).default([]),
+    /** What was compared for this line, one step at a time, each with the paper or page it rests on. */
+    checks: z.array(z.object({ step: text, found: text, result: z.enum(["agrees", "differs", "note"]), sourceIds })).optional(),
     sourceIds,
   })).min(1),
 });
@@ -172,6 +174,8 @@ export const landPackSchema = z
   .object({
     format: z.literal("bhoomisetu-land-pack"),
     version: z.literal(1),
+    /** Set on a file that is a database of its own. It opens next to the others and does not replace them. */
+    database: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/).optional(),
     title: text,
     invented: z.boolean().default(false),
     preparedOn: partialDate,
@@ -193,6 +197,10 @@ export const landPackSchema = z
         note: text.optional(),
         /** Words read from the paper by machine, so that it can be searched. */
         text: text.optional(),
+        /** The whole document this page was taken from. */
+        partOf: text.optional(),
+        /** A web page: when it was opened and what was taken from it. Its files are the copies saved that day. */
+        web: z.object({ address: httpsUrl, openedOn: partialDate, took: text }).optional(),
       }),
     ),
     parcels: z.array(parcelSchema),
@@ -203,6 +211,8 @@ export const landPackSchema = z
     sheets: z.array(sheetSchema).default([]),
     highlights: z.array(highlightSchema).default([]),
     divisions: z.array(divisionSchema).optional(),
+    /** How the file was put together: what each step used, what was done with it and what came out. */
+    method: z.array(z.object({ title: text, did: text, result: text, sourceIds })).optional(),
   })
   .superRefine((pack, context) => {
     const report = (message: string) => context.addIssue({ code: "custom", message });
@@ -235,9 +245,11 @@ export const landPackSchema = z
     for (const finding of pack.findings) { needSources(`Finding "${finding.id}"`, finding.sourceIds); needParcels(`Finding "${finding.id}"`, finding.parcelIds); }
     for (const shape of pack.shapes) if (shape.survey) needSources(`Shape "${shape.id}"`, shape.survey.sourceIds);
     for (const group of pack.highlights) {
-      needSources(`Highlight "${group.id}"`, [...group.sourceIds, ...group.items.flatMap((item) => item.sourceIds)]);
+      needSources(`Highlight "${group.id}"`, [...group.sourceIds, ...group.items.flatMap((item) => [...item.sourceIds, ...(item.checks ?? []).flatMap((check) => check.sourceIds)])]);
       needParcels(`Highlight "${group.id}"`, group.items.map((item) => item.parcelId));
     }
+    for (const step of pack.method ?? []) needSources(`Step "${step.title}"`, step.sourceIds);
+    for (const source of pack.sources) if (source.partOf) needSources(`Source "${source.id}"`, [source.partOf]);
     for (const item of pack.divisions ?? []) { needSources(`Division of "${item.old}"`, item.sourceIds); if (!places.has(item.placeId)) report(`Division of "${item.old}" names a place that is not listed: "${item.placeId}"`); }
     for (const sheet of pack.sheets) { needSources(`Sheet "${sheet.id}"`, sheet.sourceIds); if (!places.has(sheet.placeId)) report(`Sheet "${sheet.id}" names a place that is not listed: "${sheet.placeId}"`); }
     for (const shape of pack.shapes) if (shape.parcelId) needParcels(`Shape "${shape.id}"`, [shape.parcelId]);

@@ -18,7 +18,7 @@ export type Trace = {
   paper?: LandParcel["areas"][number];
   divisions: Division[];
   /** Each new plot, how much of the old plot lies in it, and its khatiyan entry. */
-  news: { plot: string; percent?: number; dismil?: number; parcel?: LandParcel }[];
+  news: { plot: string; percent?: number; dismil?: number; /** Share of the new plot that lies in the old one. */ inside?: number; parcel?: LandParcel }[];
   verdict: Verdict;
   events: LandEvent[];
   cases: LandCase[];
@@ -36,9 +36,10 @@ export function traceOf(pack: LandPack, line: Line): Trace {
   const pieces = divisions.flatMap((division) => division.pieces);
   const news = figures(line.nowPlots).map((plot) => {
     const on = pieces.filter((piece) => piece.plot === plot);
-    return { plot, ...(on.length ? { percent: on.reduce((sum, piece) => sum + piece.percent, 0), dismil: on.reduce((sum, piece) => sum + piece.dismil, 0) } : {}), parcel: pieceParcel(pack, parcel.placeId, plot) };
+    return { plot, ...(on.length ? { percent: on.reduce((sum, piece) => sum + piece.percent, 0), dismil: on.reduce((sum, piece) => sum + piece.dismil, 0), inside: on.reduce((sum, piece) => sum + (piece.inside ?? 0), 0) } : {}), parcel: pieceParcel(pack, parcel.placeId, plot) };
   });
-  const found = news.filter((item) => (item.percent ?? 0) >= REAL_SHARE);
+  // A small new plot cut from a large old one is a small share of it, but lies wholly inside.
+  const found = news.filter((item) => (item.percent ?? 0) >= REAL_SHARE || (item.inside ?? 0) >= 50);
   const shared = found.reduce((sum, item) => sum + (item.dismil ?? 0), 0);
   // A piece without one sure number might be the plot the paper names.
   const unread = pieces.some((piece) => (!piece.plot || piece.plot.includes("/")) && piece.percent >= REAL_SHARE);
