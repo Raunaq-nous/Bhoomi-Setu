@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { examplePack } from "@/land/example-pack";
 import { landCopy } from "@/land/copy";
-import { IMAGERY_PROTOCOL, loadImageryTile, readWaybackReleases } from "@/land/imagery";
-import { areaDismil, distanceMetres, formatLocalArea, readKmlPolygons, sidesCross, sideLengths, toKml, toLocalArea } from "@/land/measure";
+import { IMAGERY_PROTOCOL, loadImageryTile, readWaybackReleases, sharpen } from "@/land/imagery";
+import { areaDismil, distanceMetres, formatLocalArea, readKmlPolygons, sidesCross, sideLengths, toKml, toLocalArea, wayTo } from "@/land/measure";
 import { readLandPack, type LandCase, type Position } from "@/land/pack";
 import { caseIsDue, compareAreas, endOfPartialDate, eventsForParcel, filterParcels, recordOn } from "@/land/records";
 
@@ -118,5 +118,24 @@ describe("imagery and labels", () => {
   it("has text for every label in both languages", () => {
     const keys = (value: object, path = ""): string[] => Object.entries(value).flatMap(([key, item]) => (typeof item === "object" ? keys(item, `${path}${key}.`) : `${path}${key}`));
     expect(keys(landCopy.hi)).toEqual(keys(landCopy.en));
+  });
+});
+
+describe("finding the way and seeing clearly", () => {
+  it("gives the distance and direction from the house", () => {
+    expect(wayTo([69.7, 23.9], [69.7, 23.91])).toMatchObject({ quarter: 0 });
+    expect(wayTo([69.7, 23.9], [69.7, 23.91]).metres).toBeCloseTo(1105.7, 0);
+    expect(wayTo([69.7, 23.9], [69.69, 23.9]).quarter).toBe(6);
+    expect(wayTo([69.7, 23.9], [69.71, 23.891]).quarter).toBe(3);
+  });
+  it("sharpens an edge, leaves flat ground alone and keeps the picture's size", () => {
+    const grey = (values: number[]) => new Uint8ClampedArray(values.flatMap((value) => [value, value, value, 255]));
+    const flat = grey(Array(9).fill(120));
+    expect(sharpen(flat, 3, 3)).toEqual(flat);
+    const edge = sharpen(grey([100, 100, 150, 150, 100, 100, 150, 150]), 4, 2);
+    expect(edge).toHaveLength(32);
+    expect(edge[4]).toBeLessThan(100);
+    expect(edge[8]).toBeGreaterThan(150);
+    expect(edge[7]).toBe(255);
   });
 });

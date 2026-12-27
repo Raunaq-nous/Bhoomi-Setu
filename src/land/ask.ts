@@ -141,6 +141,7 @@ export function carryOver(old: LandPack, next: LandPack): LandPack {
   const shapes = old.shapes.filter((shape) => !shape.survey && !next.shapes.some((other) => other.id === shape.id)).map((shape) => { const { parcelId, ...rest } = shape; return parcelId && parcels.has(parcelId) ? shape : rest; });
   return {
     ...next,
+    home: old.home?.chosen ? old.home : next.home ?? old.home,
     sources: [...next.sources, ...told],
     shapes: [...next.shapes, ...shapes],
     parcels: next.parcels.map((parcel) => {

@@ -159,3 +159,12 @@
 .land-flat-zoom{position:absolute;right:10px;top:10px;display:grid;gap:4px}
 .land-flat-zoom button{width:38px;height:38px;border:0;border-radius:8px;background:#fff;color:#1C1E1C;font-size:20px;cursor:pointer;box-shadow:0 1px 4px #0005}
 .land-flat-credit{position:absolute;right:0;bottom:0;background:#fffc;color:#1C1E1C;font-size:10px;padding:2px 6px}
+.land-home-pin{border-radius:8px;background:#1C1E1C;color:#fff;font:600 13px/1 var(--font);padding:6px 9px;box-shadow:0 0 0 2px #C9F31D;pointer-events:none;white-space:nowrap}
+.land-canvas.far .land-home-pin{display:none}
+.land-flat .land-home-pin{position:absolute;transform:translate(-50%,-100%)}
+.land-travel{display:grid;gap:8px;margin:10px 0}
+.land-travel p{margin:0}
+.land-travel small{display:block}
+.land-travel .land-actions{align-items:center}
+.land-key{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-left:6px;background:#FF9F1C}
+.land-key.now{background:#fff;box-shadow:0 0 0 1px #1C1E1C}

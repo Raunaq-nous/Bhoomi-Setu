@@ -57,7 +57,7 @@ export function filterParcels(pack: LandPack, { search, placeId, status }: Parce
   return pack.parcels.filter((parcel) => {
     if (placeId && parcel.placeId !== placeId) return false;
     if (status && parcel.status !== status) return false;
-    const haystack = [parcel.plot, ...parcel.oldPlots, parcel.khata, parcel.localName, parcel.recordedHolder?.name, ...parcel.declaredBy, places.get(parcel.placeId)].join(" ").toLowerCase();
+    const haystack = [parcel.plot, ...parcel.oldPlots, ...(parcel.oldOnMaps ?? []).map((item) => item.plot), parcel.khata, parcel.localName, parcel.recordedHolder?.name, ...parcel.declaredBy, places.get(parcel.placeId)].join(" ").toLowerCase();
     return words.every((word) => haystack.includes(word));
   }).sort((a, b) => LIST_ORDER.indexOf(a.status) - LIST_ORDER.indexOf(b.status));
 }
