@@ -172,14 +172,14 @@ describe("talking to Google Drive", () => {
 
 describe("the plain map", () => {
   it("goes to web map coordinates and back", () => {
-    const [x, y] = fromWorld(toWorld([85.7, 25.6]));
-    expect(x).toBeCloseTo(85.7, 9); expect(y).toBeCloseTo(25.6, 9);
+    const [x, y] = fromWorld(toWorld([69.7, 23.9]));
+    expect(x).toBeCloseTo(69.7, 9); expect(y).toBeCloseTo(23.9, 9);
     expect(toWorld([0, 0])).toEqual([0.5, 0.5]);
   });
   it("fits every point on the screen and does not zoom in on one point without end", () => {
-    const points: [number, number][] = [[85.7, 25.6], [85.75, 25.64]];
+    const points: [number, number][] = [[69.7, 23.9], [69.75, 23.94]];
     const view = fitView(points, [390, 500]);
     for (const [x, y] of points.map(toWorld)) { expect(Math.abs(x - view.x) * 256 * 2 ** view.zoom).toBeLessThan(195); expect(Math.abs(y - view.y) * 256 * 2 ** view.zoom).toBeLessThan(250); }
-    expect(fitView([[85.7, 25.6]], [390, 500]).zoom).toBe(17.5);
+    expect(fitView([[69.7, 23.9]], [390, 500]).zoom).toBe(18);
   });
 });

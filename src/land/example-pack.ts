@@ -9,6 +9,7 @@ export const examplePack: LandPack = landPackSchema.parse({
   preparedOn: "2026-01-15",
   katthaDismil: 3.125,
   about: ["Three invented papers from an invented village, to show how the page works."],
+  home: { name: "Demo house", position: [69.7995, 23.9478] },
   places: [{ id: "namakpur", name: "Namakpur (invented)", nameHi: "नमकपुर (बनावटी)", detail: "Demo circle", centre: [69.8, 23.95] }],
   sources: [
     { id: "khatiyan", title: "Demo khatiyan, khata DEMO-12", kind: "Khatiyan", date: "2020", reading: "read" },

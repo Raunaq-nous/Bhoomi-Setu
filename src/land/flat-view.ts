@@ -17,6 +17,6 @@ export function fitView(points: Position[], [width, height]: [number, number]): 
   const range = (values: number[]) => [values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))];
   const [[west, east], [north, south]] = [range(xs), range(ys)];
   const room = (side: number) => Math.max(60, side - 80);
-  const zoom = Math.min(17.5, Math.log2(Math.min(room(width) / Math.max(east - west, 1e-9), room(height) / Math.max(south - north, 1e-9)) / 256));
+  const zoom = Math.min(18, Math.log2(Math.min(room(width) / Math.max(east - west, 1e-9), room(height) / Math.max(south - north, 1e-9)) / 256));
   return { x: (west + east) / 2, y: (north + south) / 2, zoom };
 }

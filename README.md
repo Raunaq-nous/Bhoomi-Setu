@@ -25,6 +25,9 @@ below is unchanged. The screens before this change are on the `classic-ui` branc
 - Papers can be kept in the browser. Add single files or a ZIP, and save the land file and its papers as one ZIP for another device.
 - Photos taken on the land attach to a plot and appear on the map, placed by the photo's own location, by the phone, or by hand.
 - Connecting Google Drive keeps the same land, papers and photos on every device. Setup is below.
+- The map can start at the family house and go from plot to plot, nearest first, with the distance and direction.
+- Both survey maps can be shown together, and each plot carries its old and new number. A number marked ≈ was worked out by laying the two maps over each other, not read from a paper.
+- The free satellite picture is asked for at its closest level and lightly sharpened. A button opens the same spot on Google's satellite map, which sends that position to Google.
 - Where the 3D map cannot start, a plain 2D map shows the same plots and survey lines.
 - Pins and boundaries go to Google Earth and back as KML.
 - Cases list where to look them up and keep a dated log of what you found. The page does not search court or government sites itself.

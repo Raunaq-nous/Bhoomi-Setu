@@ -47,6 +47,8 @@ const parcelSchema = z.object({
   plot: text,
   khata: text.optional(),
   oldPlots: z.array(text).default([]),
+  /** Old numbers under this plot when the two official maps are laid over each other, with the share of the plot on each. Worked out, not read from a paper. */
+  oldOnMaps: z.array(z.object({ plot: text, percent: z.number().int().min(1).max(100) })).optional(),
   localName: text.optional(),
   status: z.enum(parcelStatuses),
   recordedHolder: z.object({ name: text, sourceIds }).optional(),
@@ -155,6 +157,8 @@ export const landPackSchema = z
     preparedOn: partialDate,
     katthaDismil: z.number().positive(),
     about: z.array(text).default([]),
+    /** Where the map starts and distances are counted from, such as the family house. chosen: set by the person in the app. */
+    home: z.object({ name: text, position: positionSchema, note: text.optional(), chosen: z.boolean().optional() }).optional(),
     places: z.array(z.object({ id: text, name: text, nameHi: text.optional(), detail: text.optional(), centre: positionSchema.optional() })).min(1),
     sources: z.array(
       z.object({

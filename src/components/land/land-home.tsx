@@ -5,13 +5,13 @@ import { useLocale } from "@/components/locale-context";
 import { landCopy } from "@/land/copy";
 import { examplePack } from "@/land/example-pack";
 import { readWaybackReleases, WAYBACK_CONFIG_URL, type ImageryRelease } from "@/land/imagery";
-import { centreOf, readKmlPolygons, sidesCross, toKml } from "@/land/measure";
+import { centreOf, googleSatelliteUrl, googleWayUrl, readKmlPolygons, sidesCross, toKml, wayTo } from "@/land/measure";
 import { parcelStatuses, readLandPack, type LandPack, type LandShape, type ParcelStatus, type Position } from "@/land/pack";
 import { filterParcels, recordOn } from "@/land/records";
 import { clearStored, loadStoredOverlay, loadStoredPack, removeStoredOverlay, storeOverlay, storePack } from "@/land/storage";
 import { packInZip, isZip } from "@/land/documents";
-import { carryOver, parcelSpots } from "@/land/ask";
-import { highlightFeatures, linesOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
+import { carryOver } from "@/land/ask";
+import { highlightFeatures, linesOf, pointsOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
 import { AskTab, type MapTarget } from "@/components/land/ask-tab";
 import { PapersProvider, Report, usePapers } from "@/components/land/papers";
 import { DriveBar, useDriveSync } from "@/components/land/drive-sync";
@@ -150,10 +150,12 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   const firstPlace = pack.places.find((place) => place.centre);
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const surveys = new Set(pack.sheets.map((sheet) => sheet.survey));
+  const canShow = (kind: MapKind) => kind === "satellite" || (kind === "both" ? surveys.size > 1 : surveys.has(kind));
   const [mapKind, setMapKind] = useState<MapKind>(surveys.has("revisional") ? "revisional" : "satellite");
   const [paper, setPaper] = useState(0);
   const [highlight, setHighlight] = useState(pack.highlights.length ? "all" : "");
   const [focus, setFocus] = useState<{ points: Position[]; key: number } | undefined>(() => {
+    if (pack.home) return { points: [pack.home.position], key: 0 };
     const marked = linesOf(pack, "all").flatMap((line) => ringsOn(line, "revisional").flat());
     if (marked.length) return { points: marked, key: 0 };
     const placeId = pack.parcels.find((parcel) => parcel.pin)?.placeId;
@@ -177,11 +179,11 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   const parcels = useMemo(() => filterParcels(pack, filter), [pack, filter]);
   const selected = pack.parcels.find((parcel) => parcel.id === selectedId);
   const lines = useMemo(() => linesOf(pack, highlight), [pack, highlight]);
-  const highlights = useMemo(() => highlightFeatures(lines, mapKind, { oldNumber: t.oldNumber, newNumber: t.newNumber }, selectedId), [lines, mapKind, selectedId, t]);
-  const sheet = useMemo(() => sheetFeatures(pack.sheets.filter((item) => item.survey === mapKind)), [pack.sheets, mapKind]);
+  const highlights = useMemo(() => highlightFeatures(lines, mapKind, { oldShort: t.oldShort, newShort: t.newShort }, selectedId), [lines, mapKind, selectedId, t]);
+  const sheet = useMemo(() => sheetFeatures(pack.sheets.filter((item) => mapKind === "both" || item.survey === mapKind)), [pack.sheets, mapKind]);
   const mapPins = useMemo(() => (highlight ? parcels.filter((parcel) => parcel.id === selectedId && !lines.some((line) => line.parcelId === parcel.id)) : parcels), [parcels, highlight, selectedId, lines]);
   // One outline per plot is enough: the one from the survey on screen. With a highlight on, only the chosen plot keeps its own.
-  const mapShapes = useMemo(() => pack.shapes.filter((shape) => !shape.survey || ((shape.survey.map ?? mapKind) === (mapKind === "cadastral" ? "cadastral" : "revisional") && (!highlight || shape.parcelId === selectedId)) || (!highlight && mapKind === "satellite")), [pack.shapes, mapKind, highlight, selectedId]);
+  const mapShapes = useMemo(() => pack.shapes.filter((shape) => !shape.survey || ((shape.survey.map ?? mapKind) === (mapKind === "cadastral" ? "cadastral" : "revisional") && (!highlight || shape.parcelId === selectedId)) || (!highlight && mapKind === "satellite") || (mapKind === "both" && shape.parcelId === selectedId)), [pack.shapes, mapKind, highlight, selectedId]);
   const villages = useMemo(() => pack.places.flatMap((place) => {
     const points = pack.parcels.flatMap((parcel) => (parcel.placeId === place.id && parcel.pin ? [parcel.pin.position] : []));
     const count = pack.parcels.filter((parcel) => parcel.placeId === place.id).length;
@@ -210,17 +212,14 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   useEffect(() => () => { if (overlayUrl) URL.revokeObjectURL(overlayUrl); }, [overlayUrl]);
 
   /** Where to look for a plot on a given map: its outline there, then its printed number, then its pin. */
-  const parcelPoints = (id: string, map: MapKind = mapKind): Position[] => {
-    const parcel = pack.parcels.find((item) => item.id === id);
-    const own = pack.shapes.filter((shape) => shape.parcelId === id);
-    const onMap = own.filter((shape) => !shape.survey || shape.survey.map === map).flatMap((shape) => shape.corners);
-    if (onMap.length) return onMap;
-    const marked = linesOf(pack, "all").filter((line) => line.parcelId === id).flatMap((line) => ringsOn(line, map).flat());
-    if (marked.length) return marked;
-    const printed = parcel && map !== "satellite" ? parcelSpots(pack, parcel, map).map((spot) => spot.position) : [];
-    const corners = own.flatMap((shape) => shape.corners);
-    return printed.length ? printed : corners.length ? corners : parcel?.pin ? [parcel.pin.position] : [];
-  };
+  const parcelPoints = (id: string, map: MapKind = mapKind) => pointsOf(pack, id, map);
+  /** Every plot with a place, nearest to the house first, so that the land can be walked through in order. */
+  const { home } = pack;
+  const stops = useMemo(() => (home ? [...new Set(lines.length ? lines.map((line) => line.parcelId) : parcels.map((parcel) => parcel.id))].flatMap((id) => { const points = pointsOf(pack, id, mapKind); return points.length ? [{ id, at: centreOf(points), ...wayTo(home.position, centreOf(points)) }] : []; }).sort((a, b) => a.metres - b.metres) : []), [home, lines, parcels, pack, mapKind]);
+  const stopIndex = stops.findIndex((stop) => stop.id === selectedId);
+  const way = useMemo((): Position[] => { const points = home && selectedId ? pointsOf(pack, selectedId, mapKind) : []; return home && points.length ? [home.position, centreOf(points)] : []; }, [home, selectedId, pack, mapKind]);
+  const there = way.length ? wayTo(way[0], way[1]) : undefined;
+  const travel = (change: number) => { const next = stops[stopIndex < 0 ? 0 : (stopIndex + change + stops.length) % stops.length]; if (next) select(next.id); };
   const focusOn = (points: Position[]) => { if (points.length) setFocus((old) => ({ points, key: (old?.key ?? 0) + 1 })); };
   const select = (id: string, scroll = false) => {
     setSelectedId(id);
@@ -228,7 +227,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
     const points = parcelPoints(id);
     const place = pack.places.find((item) => item.id === pack.parcels.find((parcel) => parcel.id === id)?.placeId);
     focusOn(points.length ? points : place?.centre ? [place.centre] : []);
-    if (scroll && window.matchMedia("(max-width: 900px)").matches) setTimeout(() => detail.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    if (scroll && window.matchMedia("(max-width: 900px)").matches) setTimeout(showMap, 50);
   };
 
   const goTo = ({ parcelId, map, position }: MapTarget) => {
@@ -334,15 +333,26 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
         <div className="land-main" ref={top}>
           <div className="tile land-stage">
             <div className="land-map-kind">
-              <div className="land-segment" role="group" aria-label={t.mapKind}>{(["revisional", "cadastral", "satellite"] as const).map((kind) => <button key={kind} type="button" aria-pressed={mapKind === kind} disabled={kind !== "satellite" && !surveys.has(kind)} title={kind !== "satellite" && !surveys.has(kind) ? t.noSheet : undefined} onClick={() => setMapKind(kind)}>{t.mapKinds[kind]}</button>)}</div>
+              <div className="land-segment" role="group" aria-label={t.mapKind}>{(["revisional", "cadastral", "both", "satellite"] as const).map((kind) => <button key={kind} type="button" aria-pressed={mapKind === kind} disabled={!canShow(kind)} title={canShow(kind) ? undefined : t.noSheet} onClick={() => setMapKind(kind)}>{t.mapKinds[kind]}</button>)}</div>
               {pack.highlights.length > 0 && <label>{t.highlight} <select value={highlight} onChange={(event) => chooseHighlight(event.target.value)}><option value="">{t.highlightNone}</option><option value="all">{t.highlightAll}</option>{pack.highlights.map((group) => <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>}
               {mapKind !== "satellite" && <label>{t.paperTint} <input type="range" min={0} max={1} step={0.05} value={paper} onChange={(event) => setPaper(Number(event.target.value))} /></label>}
             </div>
             {placing && <p className="land-place" role="status">{t.photoTap} <button type="button" className="chip" onClick={() => setPlacingId("")}>{t.cancel}</button></p>}
-            <LandMap t={t} photos={mapPhotos} placing={Boolean(placing)} onPhoto={(id) => { const item = documents.find((other) => other.id === id); if (item) openPaper(item); }}
+            <LandMap t={t} home={home} way={way} photos={mapPhotos} placing={Boolean(placing)} onPhoto={(id) => { const item = documents.find((other) => other.id === id); if (item) openPaper(item); }}
               onPlace={(position) => { if (placing) changePaper({ ...placing, parcelIds: placing.parcelIds.length ? placing.parcelIds : [plotAt(pack, position) ?? []].flat(), photo: { ...placing.photo, position, placedBy: "hand", accuracy: undefined } }); setPlacingId(""); }} parcels={mapPins} sheet={sheet} paper={mapKind === "satellite" ? 0 : paper} highlights={highlights} villages={villages} allLand={allLand} shapes={draft?.shapeId ? mapShapes.filter((shape) => shape.id !== draft.shapeId) : mapShapes} selectedId={selectedId} centre={firstPlace?.centre ?? [85.1376, 25.5941]} focus={focus} tiles={release?.tiles}
               draft={draft?.corners ?? null} overlay={overlay} onSelect={(id) => select(id)} onDraft={(corners) => setDraft((old) => old && { ...old, corners })}
               onOverlayCorners={(corners) => overlay && keepOverlay({ ...overlay, corners })} onView={(corners) => { view.current = corners; }} />
+            <div className="land-travel">
+              {selected && <p><b>{t.plot} {selected.plot}</b>{selected.localName ? ` · ${selected.localName}` : ""}{there && home && <small>{there.metres < 1000 ? `${Math.round(there.metres / 10) * 10} ${t.metres}` : `${(there.metres / 1000).toFixed(1)} ${t.km}`} {t.quarters[there.quarter]} {t.fromHome} ({home.name})</small>}</p>}
+              <div className="land-actions">
+                {stops.length > 0 && <><button type="button" className="chip" onClick={() => travel(-1)} disabled={stopIndex < 0}>‹ {t.nearer}</button><button type="button" className={stopIndex < 0 ? "cta" : "chip"} onClick={() => travel(1)}>{stopIndex < 0 ? t.travelStart : t.farther} ›</button>{stopIndex >= 0 && <span className="land-muted">{stopIndex + 1} / {stops.length}</span>}</>}
+                {selected && <button type="button" className="chip" onClick={() => detail.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t.details} ↓</button>}
+                {way.length > 0 && <a className="chip" href={googleWayUrl(way[0], way[1])} target="_blank" rel="noreferrer">{t.wayThere}</a>}
+                <button type="button" className="chip" onClick={() => { if (view.current) window.open(googleSatelliteUrl(centreOf(view.current)), "_blank", "noopener"); }}>{t.sharper}</button>
+              </div>
+              {selected && !home && <p className="land-muted">{t.noHome}</p>}
+            </div>
+            <p className="land-muted">{t.mapReads[mapKind]}{mapKind === "both" && <> <i className="land-key old" /> {t.oldLines} <i className="land-key now" /> {t.newLines}</>}</p>
             {highlight && <><ul className="land-legend">{parcelStatuses.filter((status) => lines.some((line) => line.status === status)).map((status) => <li key={status}><em className={`land-dot land-${status}`} /> {t.status[status]} ({new Set(lines.filter((line) => line.status === status).map((line) => line.parcelId)).size})</li>)}</ul><p className="land-muted">{t.highlightHelp}</p></>}
             {mapKind !== "satellite" && <p className="land-muted">{t.sheetNote}</p>}
             <div className="land-time">
@@ -351,7 +361,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
               <button type="button" className="chip" onClick={() => step(1)} disabled={releaseIndex === null} aria-label={t.newer}>›</button>
             </div>
             {selected && <p className="land-then"><b>{t.onThisDay} ({t.plot} {selected.plot}):</b> {then?.latest ? <>{then.holder && <>{t.holderThen}: {then.holder.name}. </>}{t.latestThen}: {then.latest.title} ({then.latest.date}).</> : t.nothingThen}</p>}
-            <p className="land-muted">{releases?.length === 0 ? t.noDates : t.dateHelp}</p>
+            <p className="land-muted">{releases?.length === 0 ? t.noDates : t.dateHelp} {t.pictureLimit}</p>
           </div>
 
           {draft ? (
@@ -401,7 +411,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
 
           <div className="tile" ref={detail}>
             {selected
-              ? <ParcelDetail pack={pack} parcel={selected} t={t} locale={locale} onFocus={() => { focusOn(parcelPoints(selected.id)); showMap(); }} onDraw={() => beginDraw(selected.id)} onEdit={(shape) => beginDraw(selected.id, shape)} onDelete={deleteShape} onKml={() => download(`plot-${selected.plot.replace(/\W+/g, "-")}.kml`, toKml(pack, pack.shapes, [selected.id]), "application/vnd.google-earth.kml+xml")} onTab={setTab} onMap={goTo} onChange={onChange} today={today} photos={<SitePhotos pack={pack} parcelId={selected.id} t={t} placingId={placingId} onPlace={placePhoto} onShow={showPhoto} />} />
+              ? <ParcelDetail pack={pack} parcel={selected} t={t} locale={locale} onHome={() => { const points = parcelPoints(selected.id); if (points.length) onChange({ ...pack, home: { name: selected.localName ?? `${t.plot} ${selected.plot}`, position: centreOf(points), chosen: true } }); showMap(); }} onFocus={() => { focusOn(parcelPoints(selected.id)); showMap(); }} onDraw={() => beginDraw(selected.id)} onEdit={(shape) => beginDraw(selected.id, shape)} onDelete={deleteShape} onKml={() => download(`plot-${selected.plot.replace(/\W+/g, "-")}.kml`, toKml(pack, pack.shapes, [selected.id]), "application/vnd.google-earth.kml+xml")} onTab={setTab} onMap={goTo} onChange={onChange} today={today} photos={<SitePhotos pack={pack} parcelId={selected.id} t={t} placingId={placingId} onPlace={placePhoto} onShow={showPhoto} />} />
               : <><p className="land-muted">{t.choose}</p><SitePhotos pack={pack} t={t} placingId={placingId} onPlace={placePhoto} onShow={showPhoto} /></>}
           </div>
           {lines.length > 0 && <PlotsToScale pack={pack} lines={lines} selectedId={selectedId} t={t} onSelect={(id) => { select(id); showMap(); }} />}

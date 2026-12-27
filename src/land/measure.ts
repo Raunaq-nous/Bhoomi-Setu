@@ -65,6 +65,16 @@ export function sidesCross(corners: Position[]): boolean {
   return false;
 }
 
+/** Straight-line metres and the compass quarter (0 north, 1 north-east … 7 north-west) from one place to another. */
+export function wayTo([x1, y1]: Position, [x2, y2]: Position): { metres: number; quarter: number } {
+  const east = (x2 - x1) * 111_320 * Math.cos((((y1 + y2) / 2) * Math.PI) / 180);
+  const north = (y2 - y1) * 110_574;
+  return { metres: Math.hypot(east, north), quarter: (Math.round(Math.atan2(east, north) / (Math.PI / 4)) + 8) % 8 };
+}
+
+/** Google's own close satellite picture, often finer than the free one in this app. */
+export const googleSatelliteUrl = ([longitude, latitude]: Position) => `https://www.google.com/maps/@?api=1&map_action=map&center=${latitude},${longitude}&zoom=20&basemap=satellite`;
+export const googleWayUrl = (from: Position, to: Position) => `https://www.google.com/maps/dir/?api=1&origin=${from[1]},${from[0]}&destination=${to[1]},${to[0]}`;
 export const googleEarthUrl = ([longitude, latitude]: Position) => `https://earth.google.com/web/@${latitude},${longitude},50a,600d,35y,0h,0t,0r`;
 export const googleMapsUrl = ([longitude, latitude]: Position) => `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
 

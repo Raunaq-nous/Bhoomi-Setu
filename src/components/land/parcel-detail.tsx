@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { LandPack, LandParcel, LandShape } from "@/land/pack";
 import { areaDismil, areaSquareMetres, centreOf, formatDismil, formatLocalArea, googleEarthUrl, googleMapsUrl, sideLengths, metresToFeet } from "@/land/measure";
+import { oldOnMaps } from "@/land/highlights";
 import { caseIsDue, compareAreas, eventsForParcel } from "@/land/records";
 import type { LandCopy } from "@/land/copy";
 import { AddDetail, Evidence, type MapTarget } from "@/components/land/ask-tab";
@@ -35,10 +36,10 @@ export function Measurement({ corners, katthaDismil, t }: { corners: LandShape["
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="land-section"><h3>{title}</h3>{children}</section>;
 
-export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit, onDelete, onKml, onTab, onMap, onChange, today, photos }: {
+export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit, onDelete, onKml, onTab, onMap, onChange, today, photos, onHome }: {
   pack: LandPack; parcel: LandParcel; t: LandCopy; locale: "en" | "hi";
   onFocus: () => void; onDraw: () => void; onEdit: (shape: LandShape) => void; onDelete: (shape: LandShape) => void; onKml: () => void; onTab: (tab: "cases" | "findings") => void;
-  onMap: (target: MapTarget) => void; onChange: (pack: LandPack) => void; today: string; photos: ReactNode;
+  onMap: (target: MapTarget) => void; onChange: (pack: LandPack) => void; today: string; photos: ReactNode; onHome: () => void;
 }) {
   const place = pack.places.find((item) => item.id === parcel.placeId)!;
   const shapes = pack.shapes.filter((shape) => shape.parcelId === parcel.id);
@@ -48,6 +49,7 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
   const cases = pack.cases.filter((item) => item.parcelIds.includes(parcel.id));
   const findings = pack.findings.filter((item) => item.parcelIds.includes(parcel.id) && !item.settled);
   const comparison = compareAreas(parcel);
+  const worked = oldOnMaps(parcel);
   const spot = own[0] ? centreOf(own[0].corners) : parcel.pin?.position ?? (survey[0] && centreOf(survey[0].corners));
   const compareWith = parcel.areas.filter((item) => item.kind === "recorded" || item.kind === "declared");
   return (
@@ -62,6 +64,7 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
       <dl className="land-facts">
         {parcel.khata && <div><dt>{t.khata}</dt><dd>{parcel.khata}</dd></div>}
         {parcel.oldPlots.length > 0 && <div><dt>{t.oldPlot}</dt><dd>{parcel.oldPlots.join(", ")}</dd></div>}
+        {worked.length > 0 && <div><dt>{t.oldFromMaps}</dt><dd>{worked.map((item) => `${item.plot} (${item.percent}%)`).join(", ")}<small className="land-muted"> {parcel.oldPlots.length === 0 ? t.oldNoPaper : worked.some((item) => parcel.oldPlots.includes(item.plot)) ? t.oldAgrees : t.oldDiffers}</small></dd></div>}
         {parcel.recordedHolder && <div><dt>{t.recordedHolder}</dt><dd>{parcel.recordedHolder.name}<Sources pack={pack} ids={parcel.recordedHolder.sourceIds} t={t} /></dd></div>}
         {parcel.declaredBy.length > 0 && <div><dt>{t.declaredBy}</dt><dd>{parcel.declaredBy.join(", ")}</dd></div>}
       </dl>
@@ -75,6 +78,7 @@ export function ParcelDetail({ pack, parcel, t, locale, onFocus, onDraw, onEdit,
         {spot && <a className="chip" href={googleEarthUrl(spot)} target="_blank" rel="noreferrer">{t.earth}</a>}
         {spot && <a className="chip" href={googleMapsUrl(spot)} target="_blank" rel="noreferrer">{t.maps}</a>}
         {spot && <button type="button" className="chip" onClick={onKml}>{t.kml}</button>}
+        {spot && <button type="button" className="chip" onClick={onHome}>⌂ {t.homeSet}</button>}
       </div>
       <p className="land-muted">{parcel.pin ? t.pinNote : shapes.length ? null : t.noPin}{parcel.pin && <Sources pack={pack} ids={parcel.pin.sourceIds} t={t} />}</p>
       {parcel.pin?.note && <p className="land-muted">{parcel.pin.note}</p>}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addTold, ask, carryOver, factsOf, parcelSpots, spotsFor } from "@/land/ask";
 import { bundleDocuments, matchSources, packInZip, sortFiles, type NewDocument } from "@/land/documents";
 import { examplePack } from "@/land/example-pack";
-import { account, highlightFeatures, inMetres, linesOf, ringsOn, sheetFeatures } from "@/land/highlights";
+import { account, highlightFeatures, inMetres, linesOf, pointsOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
 import { readLandPack, type LandPack } from "@/land/pack";
 import { linesToSend, readCitations, writeAnswer } from "@/land/written-answer";
 import { readZip, writeZip } from "@/land/zip";
@@ -62,15 +62,38 @@ describe("written answer", () => {
   });
 });
 
+const words = { oldShort: "old", newShort: "new" };
 describe("highlights and sheets", () => {
+  it("shows both numbers of a plot and marks one that no paper gives", () => {
+    const line = linesOf(examplePack, "all").find((item) => item.parcelId === "demo-101")!;
+    const other = (item: typeof line, map: MapKind) => highlightFeatures([item], map, words).features.find((feature) => feature.geometry.type === "Point")?.properties;
+    expect(other(line, "revisional")).toMatchObject({ label: "101", other: "old 44" });
+    expect(other(line, "satellite")).toMatchObject({ label: "101", other: "old 44" });
+    expect(other(line, "cadastral")).toMatchObject({ label: "44", other: "new 101" });
+    const unknown = { ...line, oldPlots: [], parcel: { ...line.parcel, oldPlots: [], oldOnMaps: [{ plot: "44", percent: 92 }, { plot: "45", percent: 8 }] } };
+    expect(other(unknown, "revisional")).toMatchObject({ label: "101", other: "old ≈44" });
+  });
+  it("puts the old plot around the chosen one when both maps are on", () => {
+    const lines = linesOf(examplePack, "all");
+    const before = (id?: string) => highlightFeatures(lines, "both", words, id).features.filter((feature) => feature.properties?.before).length;
+    expect(before()).toBe(0);
+    expect(before("demo-101")).toBe(1);
+    expect(pointsOf(examplePack, "demo-101", "both")).toEqual(pointsOf(examplePack, "demo-101", "revisional"));
+  });
+  it("keeps the starting place the person chose when a newer file is opened", () => {
+    const mine = { ...examplePack, home: { name: "My gate", position: [69.8, 23.95] as [number, number], chosen: true } };
+    expect(carryOver(mine, examplePack).home?.name).toBe("My gate");
+    expect(carryOver(examplePack, { ...examplePack, home: undefined }).home).toEqual(examplePack.home);
+    expect(carryOver({ ...mine, home: { ...mine.home, chosen: undefined } }, examplePack).home).toEqual(examplePack.home);
+  });
   it("shows each survey's own outline and counts every line, also those on no map", () => {
     const lines = linesOf(examplePack, "all");
     expect(account(lines)).toMatchObject({ total: 3, old: 2, now: 2 });
     expect(account(lines).missing.map((line) => line.label)).toEqual(["Old 51"]);
     expect(ringsOn(lines[0], "cadastral")).not.toEqual(ringsOn(lines[0], "revisional"));
-    const labels = highlightFeatures(lines, "cadastral", { oldNumber: "old", newNumber: "new" }).features.filter((item) => item.geometry.type === "Point").map((item) => item.properties?.label);
+    const labels = highlightFeatures(lines, "cadastral", words).features.filter((item) => item.geometry.type === "Point").map((item) => item.properties?.label);
     expect(labels).toEqual(["44", "145"]);
-    const borrowed = highlightFeatures([{ ...lines[0], old: [] }], "cadastral", { oldNumber: "old", newNumber: "new" }).features;
+    const borrowed = highlightFeatures([{ ...lines[0], old: [] }], "cadastral", words).features;
     expect(borrowed.map((item) => [item.properties?.own, item.properties?.label])).toEqual([[false, undefined], [false, "new 101"]].map(([own, label], index) => (index ? [undefined, label] : [own, label])));
   });
   it("places sheet lines on the ground and measures in metres", () => {
