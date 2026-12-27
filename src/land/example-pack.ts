@@ -18,6 +18,11 @@ export const examplePack: LandPack = landPackSchema.parse({
     { id: "deed", title: "Demo sale deed", kind: "Sale deed", date: "2008-11-20", reading: "read" },
     { id: "summons", title: "Demo court notice", kind: "Court paper", date: "2025-06-01", reading: "partly-read", note: "The second page is missing." },
     { id: "old-map", title: "Demo village survey map", kind: "Survey map", reading: "not-read" },
+    { id: "map-site", title: "Demo map site", kind: "Web page", reading: "read", web: { address: "https://example.com/", openedOn: "2026-01-15", took: "The printed number of plot 102." }, note: "An invented entry. A real one holds a picture of the page as it was that day." },
+  ],
+  method: [
+    { title: "Read the papers", did: "The three lines of the partition paper were copied out.", result: "Three old plots with their shares.", sourceIds: ["partition"] },
+    { title: "Laid the two maps together", did: "Each old plot was compared with the later survey.", result: "Old 145 became 102 and 103. Old 51 is on neither sheet.", sourceIds: ["old-map", "map-site"] },
   ],
   parcels: [
     {
@@ -76,7 +81,7 @@ export const examplePack: LandPack = landPackSchema.parse({
       id: "asha", title: "Demo Asha and Demo Meera, partition of 1991", detail: "Three lines of the invented partition paper.", sourceIds: ["partition"],
       items: [
         { parcelId: "demo-101", label: "Old 44", dismil: 37.5, oldPlots: ["44"], nowPlots: ["101"], old: [[[69.7996, 23.9496], [69.8005, 23.9496], [69.8005, 23.9502], [69.7996, 23.9502]]], now: [[[69.7997, 23.9497], [69.8003, 23.9497], [69.8003, 23.9502], [69.7997, 23.9502]]], sourceIds: ["partition"] },
-        { parcelId: "demo-102", label: "Old 145", dismil: 60, oldPlots: ["145"], nowPlots: ["102"], old: [[[69.8005, 23.9502], [69.8017, 23.9502], [69.8017, 23.9512], [69.8005, 23.9512]]], now: [[[69.8003, 23.9502], [69.8017, 23.9502], [69.8017, 23.9512], [69.8003, 23.9512]]], sourceIds: ["partition"] },
+        { parcelId: "demo-102", label: "Old 145", dismil: 60, checks: [{ step: "The number on the map", found: "The demo map site also says 102.", result: "agrees", sourceIds: ["map-site"] }, { step: "The self-declaration form", found: "The form gives 35 dismil, not 60.", result: "differs", sourceIds: ["form"] }], oldPlots: ["145"], nowPlots: ["102"], old: [[[69.8005, 23.9502], [69.8017, 23.9502], [69.8017, 23.9512], [69.8005, 23.9512]]], now: [[[69.8003, 23.9502], [69.8017, 23.9502], [69.8017, 23.9512], [69.8003, 23.9512]]], sourceIds: ["partition"] },
         { parcelId: "demo-old-51", label: "Old 51", dismil: 9.4, oldPlots: ["51"], note: "This number is on neither demo sheet.", sourceIds: ["partition"] },
       ],
     },

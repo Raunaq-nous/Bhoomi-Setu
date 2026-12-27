@@ -33,7 +33,7 @@ export type LandDocument = z.infer<typeof documentSchema>;
 export type NewDocument = { entry: LandDocument; file: Blob };
 export type AddResult = { added: number; already: number; copies: number; unlisted: string[]; failed: string[] };
 
-const types: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic" };
+const types: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", json: "application/json", txt: "text/plain", csv: "text/csv" };
 export const typeOf = (name: string, given = "") => given || types[name.split(".").at(-1)!.toLowerCase()] || "application/octet-stream";
 
 /** Drive swaps some characters in names, and browsers add "(1)" to repeated downloads. */

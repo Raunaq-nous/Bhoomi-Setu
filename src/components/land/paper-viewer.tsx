@@ -66,7 +66,7 @@ function PdfPage({ document: pdf, number, width, label }: { document: PDFDocumen
   return <div ref={holder} className="land-page" style={{ width, height: width * ratio }}><canvas ref={canvas} role="img" aria-label={label} /></div>;
 }
 
-export function PaperViewer({ item, file, link, t, onClose }: { item: LandDocument; file: Blob; link?: string; t: LandCopy; onClose: () => void }) {
+export function PaperViewer({ item, file, link, t, onClose, onWhole }: { item: LandDocument; file: Blob; link?: string; t: LandCopy; onClose: () => void; /** Opens the document this page was taken from. */ onWhole?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -76,6 +76,8 @@ export function PaperViewer({ item, file, link, t, onClose }: { item: LandDocume
   const [room, setRoom] = useState(0);
   const isPdf = item.type === "application/pdf";
   const isPicture = item.type.startsWith("image/");
+  const isText = item.type.startsWith("text/") || item.type === "application/json";
+  const [words, setWords] = useState<string | null>(null);
 
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
   useEffect(() => {
@@ -91,14 +93,15 @@ export function PaperViewer({ item, file, link, t, onClose }: { item: LandDocume
       if (picture.current) picture.current.src = url;
       return () => URL.revokeObjectURL(url);
     }
-    if (!isPdf) return;
     let current = true;
+    if (isText) { void file.text().then((found) => { if (current) setWords(found); }).catch(() => { if (current) setFailed(true); }); return () => { current = false; }; }
+    if (!isPdf) return;
     let close = () => {};
     openPdf(file)
       .then((task) => { if (!current) { void task.destroy(); return; } close = () => void task.destroy(); return task.promise.then((opened) => { if (current) setPdf(opened); }); })
       .catch(() => { if (current) setFailed(true); });
     return () => { current = false; close(); };
-  }, [file, isPdf, isPicture]);
+  }, [file, isPdf, isPicture, isText]);
 
   const share = async () => {
     const shared = new File([file], item.name, { type: item.type });
@@ -115,7 +118,8 @@ export function PaperViewer({ item, file, link, t, onClose }: { item: LandDocume
           <button type="button" className="chip" aria-label={t.zoomOut} disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom - 0.5))}>−</button>
           <button type="button" className="chip" aria-label={t.zoomIn} disabled={zoom >= 4} onClick={() => setZoom(Math.min(4, zoom + 0.5))}>+</button>
           <button type="button" className="chip" onClick={() => void share()}>{t.sharePaper}</button>
-          {link && <a className="chip" href={link} target="_blank" rel="noreferrer">{t.driveCopy}</a>}
+          {onWhole && <button type="button" className="chip" onClick={onWhole}>{t.wholePaper}</button>}
+          {link && <a className="chip" href={link} target="_blank" rel="noreferrer">{link.startsWith("https://drive.google.com/") ? t.driveCopy : t.openSite}</a>}
           <button type="button" className="cta" onClick={() => dialog.current?.close()}>{t.close}</button>
         </div>
       </header>
@@ -124,7 +128,8 @@ export function PaperViewer({ item, file, link, t, onClose }: { item: LandDocume
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {isPicture && !failed && <img ref={picture} alt={item.name} style={{ width }} onError={() => setFailed(true)} />}
         {pdf && Array.from({ length: pdf.numPages }, (_, index) => <PdfPage key={index} document={pdf} number={index + 1} width={width} label={`${item.name}, ${t.page} ${index + 1}`} />)}
-        {(failed || (!isPdf && !isPicture)) && <p>{t.cannotShow}</p>}
+        {words !== null && <pre>{words}</pre>}
+        {(failed || (!isPdf && !isPicture && !isText)) && <p>{t.cannotShow}</p>}
         {isPdf && !pdf && !failed && <p role="status">{t.papersReading}</p>}
       </div>
     </dialog>

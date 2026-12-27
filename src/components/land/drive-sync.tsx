@@ -1,17 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { driveToken, forgetDrive, openDrive, SignedOut, type DriveState } from "@/land/drive";
+import { basesIn, driveToken, forgetDrive, openDrive, partOfDrive, SignedOut, type DriveState } from "@/land/drive";
 import { fetchPaper, syncOnce, UnreadableDrive } from "@/land/sync";
-import { deviceShelf, forgetMatch, storeDocument } from "@/land/storage";
+import { landStore, loadBases, MAIN, noteBase } from "@/land/storage";
+import { readLandPack } from "@/land/pack";
 import type { LandCopy } from "@/land/copy";
 
 /** Waits this long after a change, so that typing or drawing does not send every step. */
 const PAUSE = 4_000;
-export type DriveSync = { state: DriveState | "checking"; account: string; note: string; busy: boolean; revision: number; matched: number; change: () => void; now: () => void; disconnect: () => Promise<void>; fetchPaper: (id: string) => Promise<Blob | undefined> };
+export type DriveSync = { state: DriveState | "checking"; account: string; note: string; busy: boolean; revision: number; matched: number; change: () => void; now: () => void; disconnect: () => Promise<void>; fetchPaper: (base: string, id: string) => Promise<Blob | undefined> };
 
-/** Keeps this device and the person's own Drive the same while the page is open. */
-export function useDriveSync(t: LandCopy, onPack: () => void): DriveSync {
+/** Drive knows the first database by having no name for it. */
+const inDrive = (base: string) => (base === MAIN ? undefined : base);
+
+/** Keeps every database on this device and the person's own Drive the same while the page is open. One connection serves them all. */
+export function useDriveSync(t: LandCopy, onPack: (base: string) => void): DriveSync {
   const [state, setState] = useState<DriveState | "checking">("checking");
   const [account, setAccount] = useState("");
   const [note, setNote] = useState("");
@@ -38,10 +42,22 @@ export function useDriveSync(t: LandCopy, onPack: () => void): DriveSync {
       void drive.account().then(setAccount).catch(() => undefined);
       for (let round = 0; round < 5; round += 1) {
         waiting.current = false;
-        const result = await syncOnce(drive, deviceShelf, (done, total) => setNote(`${latest.current.t.driveSending} ${done}/${total}`));
-        if (result.pack) latest.current.onPack();
-        if (result.papers) setRevision((old) => old + 1);
-        if (!result.again && !waiting.current) break;
+        let again = false;
+        const [files, here] = await Promise.all([drive.list(), loadBases()]);
+        const hidden = new Set(here.flatMap((item) => (item.hidden ? [item.id] : [])));
+        for (const base of new Set([MAIN, ...here.map((item) => item.id), ...basesIn(files)])) {
+          if (hidden.has(base)) continue;
+          const { shelf } = landStore(base);
+          const result = await syncOnce(partOfDrive(drive, inDrive(base), files), shelf, (done, total) => setNote(`${latest.current.t.driveSending} ${done}/${total}`));
+          if (result.pack) {
+            const read = readLandPack((await shelf.pack()) ?? "");
+            if (read.ok) await noteBase({ id: base, title: read.pack.title });
+            latest.current.onPack(base);
+          }
+          if (result.papers) setRevision((old) => old + 1);
+          again ||= result.again;
+        }
+        if (!again && !waiting.current) break;
       }
       setMatched(Date.now());
       setNote("");
@@ -59,7 +75,7 @@ export function useDriveSync(t: LandCopy, onPack: () => void): DriveSync {
     const answer = new URLSearchParams(window.location.search).get("drive");
     if (answer) window.history.replaceState(null, "", window.location.pathname);
     // The account may be a different one now, so nothing counts as matched yet.
-    void (answer === "connected" ? forgetMatch().catch(() => undefined) : Promise.resolve()).then(now).then(() => {
+    void (answer === "connected" ? loadBases().then((bases) => Promise.all([MAIN, ...bases.map((item) => item.id)].map((base) => landStore(base).forgetMatch()))).catch(() => undefined) : Promise.resolve()).then(now).then(() => {
       if (answer === "failed") setNote(latest.current.t.driveNotConnected);
       if (answer === "denied") setNote(latest.current.t.driveDenied);
     });
@@ -71,14 +87,15 @@ export function useDriveSync(t: LandCopy, onPack: () => void): DriveSync {
 
   const change = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(() => void now(), PAUSE); }, [now]);
   const disconnect = useCallback(async () => { clearTimeout(timer.current); await forgetDrive().catch(() => undefined); setState((old) => (old === "off" ? old : "signed-out")); setAccount(""); setNote(""); }, []);
-  const fetchKept = useCallback(async (id: string) => {
+  const fetchKept = useCallback(async (base: string, id: string) => {
     if ((await driveToken()).state !== "connected") return undefined;
-    const file = await fetchPaper(openDrive(), id);
-    const entry = file && (await deviceShelf.documents()).find((item) => item.id === id);
+    const store = landStore(base);
+    const file = await fetchPaper(partOfDrive(openDrive(), inDrive(base)), id);
+    const entry = file && (await store.shelf.documents()).find((item) => item.id === id);
     if (!file || !entry) return file;
     const typed = new Blob([file], { type: entry.type });
     // Kept for next time. A full device can still show it now.
-    await storeDocument({ entry, file: typed }).catch(() => undefined);
+    await store.storeDocument({ entry, file: typed }).catch(() => undefined);
     return typed;
   }, []);
   return { state, account, note, busy, revision, matched, change, now, disconnect, fetchPaper: fetchKept };

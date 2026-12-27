@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 /** The few Google Drive calls the page needs. They run in the browser and only ever see files this app made. */
-export type DriveFile = { id: string; name: string; md5: string; role: string; paperId?: string };
+export type DriveFile = { id: string; name: string; md5: string; role: string; paperId?: string; base?: string };
 export type Drive = {
   list: () => Promise<DriveFile[]>;
   read: (fileId: string) => Promise<Blob>;
   /** Writes over `fileId`, or makes a new file. */
-  write: (file: { fileId?: string; name: string; role: string; paperId?: string; body: Blob }) => Promise<DriveFile>;
+  write: (file: { fileId?: string; name: string; role: string; paperId?: string; base?: string; body: Blob }) => Promise<DriveFile>;
   trash: (fileId: string) => Promise<void>;
   account: () => Promise<string>;
 };
@@ -28,12 +28,15 @@ export async function driveToken(load: typeof fetch = fetch): Promise<{ state: D
 export async function forgetDrive() { held = undefined; await fetch("/api/drive/disconnect", { method: "POST" }); }
 
 const FIELDS = "id,name,md5Checksum,appProperties";
+/** Files of a second or later database have roles of their own, so that a page still running the first version of this app never mistakes them for its own. */
+const EXTRA = "base-";
+const ROLES = ["land", "list", "paper"].flatMap((role) => [role, `${EXTRA}${role}`]);
 const FOLDER = "application/vnd.google-apps.folder";
 const FOLDER_NAME = "BhoomiSetu My Land";
 /** Google takes small files with their details in one call. Larger ones need an upload address first. */
 const SMALL = 5_000_000;
 const fileSchema = z.object({ id: z.string(), name: z.string().default(""), md5Checksum: z.string().default(""), appProperties: z.record(z.string(), z.string()).default({}) })
-  .transform((file): DriveFile => ({ id: file.id, name: file.name, md5: file.md5Checksum, role: file.appProperties.bhoomi ?? "", ...(file.appProperties.paper ? { paperId: file.appProperties.paper } : {}) }));
+  .transform((file): DriveFile => ({ id: file.id, name: file.name, md5: file.md5Checksum, role: file.appProperties.bhoomi ?? "", ...(file.appProperties.paper ? { paperId: file.appProperties.paper } : {}), ...(file.appProperties.base ? { base: file.appProperties.base } : {}) }));
 
 export function openDrive(token: () => Promise<{ token?: string }> = driveToken, load: typeof fetch = fetch): Drive {
   const call = async (url: string, init: RequestInit = {}) => {
@@ -66,10 +69,10 @@ export function openDrive(token: () => Promise<{ token?: string }> = driveToken,
   })().catch((error) => { folder = undefined; throw error; }));
 
   return {
-    list: async () => (await Promise.all(["land", "list", "paper"].map((role) => find(`appProperties has { key='bhoomi' and value='${role}' }`)))).flat(),
+    list: async () => (await Promise.all(ROLES.map((role) => find(`appProperties has { key='bhoomi' and value='${role}' }`)))).flat(),
     read: async (fileId) => (await call(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`)).blob(),
-    write: async ({ fileId, name, role, paperId, body }) => {
-      const details = JSON.stringify(fileId ? { name } : { name, parents: [await folderId()], appProperties: { bhoomi: role, ...(paperId ? { paper: paperId } : {}) } });
+    write: async ({ fileId, name, role, paperId, base, body }) => {
+      const details = JSON.stringify(fileId ? { name } : { name, parents: [await folderId()], appProperties: { bhoomi: role, ...(paperId ? { paper: paperId } : {}), ...(base ? { base } : {}) } });
       const address = (kind: string) => `https://www.googleapis.com/upload/drive/v3/files${fileId ? `/${fileId}` : ""}?uploadType=${kind}&fields=${FIELDS}`;
       const method = fileId ? "PATCH" : "POST";
       const type = body.type || "application/octet-stream";
@@ -85,5 +88,17 @@ export function openDrive(token: () => Promise<{ token?: string }> = driveToken,
     },
     trash: async (fileId) => { await call(`https://www.googleapis.com/drive/v3/files/${fileId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ trashed: true }) }); },
     account: async () => ((await (await call("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)")).json()) as { user?: { emailAddress?: string } }).user?.emailAddress ?? "",
+  };
+}
+
+/** The ids of the later databases that have a land file in this Drive. */
+export const basesIn = (files: DriveFile[]) => [...new Set(files.flatMap((file) => (file.base && file.role === `${EXTRA}land` ? [file.base] : [])))];
+
+/** One database's own part of the Drive. Without a base it is the first database. `files` saves listing them all again. */
+export function partOfDrive(drive: Drive, base?: string, files?: DriveFile[]): Drive {
+  return {
+    ...drive,
+    list: async () => (files ?? (await drive.list())).flatMap((file) => (file.base !== base ? [] : !base ? (file.role.startsWith(EXTRA) ? [] : [file]) : file.role.startsWith(EXTRA) ? [{ ...file, role: file.role.slice(EXTRA.length) }] : [])),
+    write: (file) => drive.write(base ? { ...file, base, role: `${EXTRA}${file.role}`, name: file.role === "land" ? `${base}.landpack.json` : file.role === "list" ? `${base}-papers.json` : file.name } : file),
   };
 }

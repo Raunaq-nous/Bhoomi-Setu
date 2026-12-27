@@ -8,7 +8,7 @@ import { readWaybackReleases, WAYBACK_CONFIG_URL, type ImageryRelease } from "@/
 import { centreOf, googleSatelliteUrl, googleWayUrl, readKmlPolygons, sidesCross, toKml, wayTo } from "@/land/measure";
 import { parcelStatuses, readLandPack, type LandPack, type LandShape, type ParcelStatus, type Position } from "@/land/pack";
 import { filterParcels, recordOn } from "@/land/records";
-import { clearStored, loadStoredOverlay, loadStoredPack, removeStoredOverlay, storeOverlay, storePack } from "@/land/storage";
+import { landStore, loadBases, loadCurrentBase, MAIN, noteBase, forgetBase, storeCurrentBase, type Base, type LandStore } from "@/land/storage";
 import { packInZip, isZip } from "@/land/documents";
 import { carryOver } from "@/land/ask";
 import { divisionsOf, highlightFeatures, neighbourFeatures, pieceFeatures, linesOf, pointsOf, ringsOn, sheetFeatures, type MapKind } from "@/land/highlights";
@@ -19,12 +19,13 @@ import { SitePhotos } from "@/components/land/site-photos";
 import { photosOf, plotAt } from "@/land/photos";
 import { Divided } from "@/components/land/divided";
 import { TraceTab } from "@/components/land/trace-tab";
+import { hasProof, ProofTab } from "@/components/land/proof-tab";
 import { PlotsToScale } from "@/components/land/plots-to-scale";
 import { LandMap } from "@/components/land/land-map";
 import { dueCount, Measurement, ParcelDetail } from "@/components/land/parcel-detail";
 import { CasesTab, FindingsTab, HistoryTab, PapersTab } from "@/components/land/land-tabs";
 
-type Tab = "map" | "trace" | "ask" | "cases" | "findings" | "history" | "papers";
+type Tab = "map" | "trace" | "proof" | "ask" | "cases" | "findings" | "history" | "papers";
 type Draft = { corners: Position[]; parcelId?: string; shapeId?: string; walked: boolean };
 type Overlay = { name: string; image: Blob; url: string; corners: Position[]; opacity: number; moving: boolean };
 
@@ -49,56 +50,125 @@ export function LandHome() {
   const { locale } = useLocale();
   const t = landCopy[locale];
   const [pack, setPack] = useState<LandPack | null>(null);
+  const [base, setBase] = useState(MAIN);
+  const [bases, setBases] = useState<Base[]>([]);
   const [opening, setOpening] = useState(true);
   const [problem, setProblem] = useState<{ text: string; list: string[] } | null>(null);
   const [incoming, setIncoming] = useState<File | null>(null);
+  /** A file whose database is already here waits for the person to say what should happen. */
+  const [choice, setChoice] = useState<{ pack: LandPack; base: Base; file: File | null } | null>(null);
+  const visible = bases.filter((item) => !item.hidden);
+  const store = landStore(base);
 
-  useEffect(() => {
-    let current = true;
-    loadStoredPack()
-      .then((contents) => { if (!current || !contents) return; const result = readLandPack(contents); if (result.ok) setPack(result.pack); })
-      .catch(() => undefined)
-      .finally(() => { if (current) setOpening(false); });
-    return () => { current = false; };
+  /** Shows a stored database: the one asked for, or the last one open, or any other that is here. */
+  const show = useCallback(async (wanted?: string) => {
+    const here = await loadBases();
+    setBases(here);
+    const first = wanted ?? (await loadCurrentBase());
+    for (const { id } of here.filter((item) => !item.hidden).sort((a, b) => Number(b.id === first) - Number(a.id === first))) {
+      const result = readLandPack((await landStore(id).loadPack()) ?? "");
+      if (!result.ok) continue;
+      setBase(id);
+      setPack(result.pack);
+      await storeCurrentBase(id);
+      return;
+    }
+    setPack(null);
   }, []);
 
+  useEffect(() => { void Promise.resolve().then(() => show()).catch(() => undefined).finally(() => setOpening(false)); }, [show]);
+
   // Papers and records from another device. The invented example is never sent or replaced.
-  const reload = useCallback(() => { void loadStoredPack().then((contents) => { const result = contents && readLandPack(contents); if (result && result.ok) setPack((old) => (old?.invented ? old : result.pack)); }).catch(() => undefined); }, []);
+  const now = useRef({ pack, base });
+  useEffect(() => { now.current = { pack, base }; });
+  const reload = useCallback((changed: string) => {
+    if (now.current.pack?.invented || (now.current.pack && now.current.base !== changed)) void loadBases().then(setBases).catch(() => undefined);
+    else void show(now.current.pack ? changed : undefined).catch(() => undefined);
+  }, [show]);
   const sync = useDriveSync(t, reload);
-  const { change: schedule } = sync;
+  const { change: schedule, fetchPaper } = sync;
+  const fetchMissing = useCallback((id: string) => fetchPaper(base, id), [fetchPaper, base]);
 
   const keep = (next: LandPack) => {
     setPack(next);
-    if (!next.invented) storePack(JSON.stringify(next)).then(schedule).catch(() => setProblem({ text: t.storageFailed, list: [] }));
+    if (!next.invented) store.storePack(JSON.stringify(next)).then(schedule).catch(() => setProblem({ text: t.storageFailed, list: [] }));
+  };
+
+  /** Saves a land file as a database of its own and shows it. */
+  const place = async (id: string, next: LandPack, file: File | null) => {
+    setChoice(null);
+    setProblem(null);
+    try {
+      await landStore(id).storePack(JSON.stringify(next));
+      await noteBase({ id, title: next.title });
+      await storeCurrentBase(id);
+      setBases(await loadBases());
+      schedule();
+    } catch { setProblem({ text: t.storageFailed, list: [] }); }
+    setBase(id);
+    setPack(next);
+    setIncoming(file);
+    // Ask the browser not to clear this file when the phone runs low on space.
+    void navigator.storage?.persist?.().catch(() => undefined);
+  };
+  const addBeside = async ({ pack: next, base: old, file }: NonNullable<typeof choice>) => {
+    let number = 2;
+    while (bases.some((item) => item.id === `${old.id}-${number}`)) number += 1;
+    const title = bases.some((item) => item.title === next.title) ? `${next.title} (${number})` : next.title;
+    await place(`${old.id}-${number}`, { ...next, title, database: `${old.id}-${number}` }, file);
+  };
+  const update = async ({ pack: next, base: old, file }: NonNullable<typeof choice>) => {
+    const before = readLandPack((await landStore(old.id).loadPack().catch(() => undefined)) ?? "");
+    await place(old.id, before.ok ? carryOver(before.pack, next) : next, file);
   };
 
   const openFile = async (file: File) => {
+    setChoice(null);
     const zip = isZip(file);
     const contents = zip ? await packInZip(file).catch(() => undefined) : await file.text();
     if (zip && contents === undefined && pack) { setProblem(null); setIncoming(file); return; }
     const result = readLandPack(contents ?? "");
     if (!result.ok) { setProblem({ text: result.reason === "not-json" ? (zip ? t.zipNoRecords : t.notJson) : result.reason === "aadhaar" ? t.aadhaar : t.invalid, list: result.problems }); return; }
-    if (pack && !pack.invented && !window.confirm(t.replaceAsk)) return;
     setProblem(null);
-    keep(pack && !pack.invented ? carryOver(pack, result.pack) : result.pack);
-    if (zip) setIncoming(file);
-    // Ask the browser not to clear this file when the phone runs low on space.
-    void navigator.storage?.persist?.().catch(() => undefined);
+    // A saved copy of the example opens as the example and is not kept.
+    if (result.pack.invented) { setPack(result.pack); setIncoming(zip ? file : null); return; }
+    const id = result.pack.database ?? MAIN;
+    const known = visible.find((item) => item.id === id);
+    if (known) setChoice({ pack: result.pack, base: known, file: zip ? file : null });
+    else await place(id, result.pack, zip ? file : null);
   };
 
   const remove = async () => {
-    if (!pack?.invented) {
-      if (!window.confirm(t.removeAsk)) return;
-      // Disconnected first, or the next sync would bring everything straight back.
-      await sync.disconnect();
-      await clearStored().catch(() => undefined);
-    }
     setProblem(null);
     setIncoming(null);
-    setPack(null);
+    if (!pack?.invented) {
+      if (!window.confirm(base === MAIN ? t.removeAsk : t.removeBaseAsk)) return;
+      if (base === MAIN) {
+        // Disconnected first, or the next sync would bring everything straight back.
+        await sync.disconnect();
+        await store.clear().catch(() => undefined);
+        await forgetBase(MAIN).catch(() => undefined);
+      } else {
+        await noteBase({ id: base, title: pack?.title ?? base, hidden: true }).catch(() => undefined);
+        await store.clear().catch(() => undefined);
+      }
+    }
+    await show().catch(() => setPack(null));
   };
 
   const warning = problem && <div className="tile land-problem" role="alert"><p>{problem.text}</p>{problem.list.length > 0 && <ul>{problem.list.map((item) => <li key={item}>{item}</li>)}</ul>}</div>;
+
+  const asked = choice && (
+    <div className="tile land-choice" role="alertdialog" aria-label={t.bases}>
+      <p><b>{choice.base.title}</b> {t.baseAsk}</p>
+      <div className="land-actions">
+        <button type="button" className="cta" onClick={() => void addBeside(choice)}>{t.baseAdd}</button>
+        <button type="button" className="chip" onClick={() => void update(choice)}>{t.baseReplace}</button>
+        <button type="button" className="chip" onClick={() => setChoice(null)}>{t.cancel}</button>
+      </div>
+      <p className="land-muted">{t.baseHelp}</p>
+    </div>
+  );
 
   if (opening) return <section className="land"><p role="status">{t.loading}</p></section>;
   if (!pack) {
@@ -128,22 +198,26 @@ export function LandHome() {
           <p className="land-muted">{pack.invented ? t.exampleNotice : `${t.prepared} ${pack.preparedOn}. ${t.yours}`} {t.notLegal}</p>
         </div>
         <div className="land-actions">
-          <button type="button" className="chip" onClick={() => download(`my-land-${localDay()}.landpack.json`, JSON.stringify(pack), "application/json")}>{t.save}</button>
-          <FileButton label={t.open} accept=".json,application/json,.zip,application/zip" onFile={(file) => void openFile(file)} />
+          <button type="button" className="chip" onClick={() => download(`${pack.database ?? "my-land"}-${localDay()}.landpack.json`, JSON.stringify(pack), "application/json")}>{t.save}</button>
+          <FileButton label={t.addBase} accept=".json,application/json,.zip,application/zip" onFile={(file) => void openFile(file)} />
           <button type="button" className="chip" disabled={sync.busy} onClick={() => void remove()}>{pack.invented ? t.closeExample : t.remove}</button>
         </div>
       </header>
+      {visible.length > 1 && !pack.invented && (
+        <div className="tile land-base"><label>{t.bases} <select value={base} onChange={(event) => { setIncoming(null); setChoice(null); void show(event.target.value).catch(() => undefined); }}>{visible.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label></div>
+      )}
+      {asked}
       {warning}
       {!pack.invented && <div className="tile"><DriveBar sync={sync} t={t} locale={locale} /></div>}
-      <PapersProvider key={pack.title} pack={pack} today={localDay()} t={t} incoming={incoming} revision={sync.revision} onChanged={schedule} fetchMissing={sync.fetchPaper}>
+      <PapersProvider key={pack.invented ? "example" : base} pack={pack} store={store} today={localDay()} t={t} incoming={incoming} revision={sync.revision} onChanged={schedule} fetchMissing={fetchMissing}>
         {incoming && <Report />}
-        <LandWorkspace key={`${pack.title}|${pack.preparedOn}`} pack={pack} onChange={keep} />
+        <LandWorkspace key={`${base}|${pack.title}|${pack.preparedOn}`} pack={pack} store={store} onChange={keep} />
       </PapersProvider>
     </section>
   );
 }
 
-function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: LandPack) => void }) {
+function LandWorkspace({ pack, store, onChange }: { pack: LandPack; store: LandStore; onChange: (pack: LandPack) => void }) {
   const { locale } = useLocale();
   const t = landCopy[locale];
   const today = localDay();
@@ -216,9 +290,9 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   useEffect(() => {
     if (pack.invented) return;
     let current = true;
-    loadStoredOverlay().then((stored) => { if (current && stored) setOverlay({ ...stored, url: URL.createObjectURL(stored.image), moving: false }); }).catch(() => undefined);
+    store.loadOverlay().then((stored) => { if (current && stored) setOverlay({ ...stored, url: URL.createObjectURL(stored.image), moving: false }); }).catch(() => undefined);
     return () => { current = false; };
-  }, [pack.invented]);
+  }, [pack.invented, store]);
   const overlayUrl = overlay?.url;
   useEffect(() => () => { if (overlayUrl) URL.revokeObjectURL(overlayUrl); }, [overlayUrl]);
 
@@ -294,7 +368,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
 
   const keepOverlay = (next: Overlay) => {
     setOverlay(next);
-    if (!pack.invented) storeOverlay({ name: next.name, image: next.image, corners: next.corners, opacity: next.opacity }).catch(() => setMapNote(t.storageFailed));
+    if (!pack.invented) store.storeOverlay({ name: next.name, image: next.image, corners: next.corners, opacity: next.opacity }).catch(() => setMapNote(t.storageFailed));
   };
   const addOverlay = async (file: File) => {
     const picture = await createImageBitmap(file).catch(() => null);
@@ -322,7 +396,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
   return (
     <>
       <div className="land-tabs" role="group" aria-label={t.title}>
-        {(["map", "trace", "ask", "cases", "findings", "history", "papers"] as const).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{t.tabs[key]}{counts[key] ? <span className="land-count">{counts[key]}</span> : null}</button>)}
+        {(["map", "trace", "proof", "ask", "cases", "findings", "history", "papers"] as const).filter((key) => key !== "proof" || hasProof(pack)).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{t.tabs[key]}{counts[key] ? <span className="land-count">{counts[key]}</span> : null}</button>)}
       </div>
 
       <div className="land-work" hidden={tab !== "map"}>
@@ -407,7 +481,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
                   <label>{t.overlayOpacity} <input type="range" min={0.1} max={1} step={0.05} value={overlay.opacity} onChange={(event) => keepOverlay({ ...overlay, opacity: Number(event.target.value) })} /></label>
                   <div className="land-actions">
                     <button type="button" className="chip" onClick={() => setOverlay({ ...overlay, moving: !overlay.moving })}>{overlay.moving ? t.overlayDone : t.overlayMove}</button>
-                    <button type="button" className="chip" onClick={() => { setOverlay(null); removeStoredOverlay().catch(() => undefined); }}>{t.overlayRemove}</button>
+                    <button type="button" className="chip" onClick={() => { setOverlay(null); store.removeOverlay().catch(() => undefined); }}>{t.overlayRemove}</button>
                   </div>
                 </div>
               )}
@@ -431,6 +505,7 @@ function LandWorkspace({ pack, onChange }: { pack: LandPack; onChange: (pack: La
       </div>
 
       {tab === "trace" && <TraceTab pack={pack} t={t} onParcel={(id) => select(id, true)} onMap={goTo} onTab={setTab} />}
+      {tab === "proof" && <ProofTab pack={pack} t={t} />}
       {tab === "ask" && <AskTab pack={pack} t={t} today={today} onChange={onChange} onParcel={(id) => select(id, true)} onMap={goTo} />}
       {tab === "cases" && <CasesTab {...common} onCheck={(id, check) => onChange({ ...pack, cases: pack.cases.map((item) => (item.id === id ? { ...item, checks: [...item.checks, check] } : item)) })} />}
       {tab === "findings" && <FindingsTab {...common} onSettle={(id, note) => onChange({ ...pack, findings: pack.findings.map((item) => (item.id === id ? { ...item, settled: note ? { date: today, note } : undefined } : item)) })} />}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addTold } from "@/land/ask";
 import type { LandDocument } from "@/land/documents";
-import { openDrive, SignedOut, type Drive, type DriveFile } from "@/land/drive";
+import { basesIn, openDrive, partOfDrive, SignedOut, type Drive, type DriveFile } from "@/land/drive";
 import { examplePack } from "@/land/example-pack";
 import { fitView, fromWorld, toWorld } from "@/land/flat-view";
 import { readLandPack, type LandPack } from "@/land/pack";
@@ -13,9 +13,9 @@ function fakeDrive() {
   const files = new Map<string, DriveFile & { body: string }>();
   let next = 0;
   const drive: Drive = {
-    list: async () => [...files.values()].map((file) => ({ id: file.id, name: file.name, md5: file.md5, role: file.role, paperId: file.paperId })),
+    list: async () => [...files.values()].map((file) => ({ id: file.id, name: file.name, md5: file.md5, role: file.role, paperId: file.paperId, base: file.base })),
     read: async (id) => new Blob([files.get(id)!.body]),
-    write: async ({ fileId, name, role, paperId, body }) => { const contents = await body.text(); const file = { id: fileId ?? `f${++next}`, name, role, paperId, md5: await printOf(contents), body: contents }; files.set(file.id, file); return file; },
+    write: async ({ fileId, name, role, paperId, base, body }) => { const contents = await body.text(); const file = { id: fileId ?? `f${++next}`, name, role, paperId, base, md5: await printOf(contents), body: contents }; files.set(file.id, file); return file; },
     trash: async (id) => { files.delete(id); },
     account: async () => "demo@example.com",
   };
@@ -141,6 +141,49 @@ describe("one land file on every device", () => {
     await expect(syncOnce(drive, phone.shelf)).rejects.toBeInstanceOf(UnreadableDrive);
     expect(phone.state.pack).toBe(before);
     expect(role("land")[0].body).toBe("broken");
+  });
+});
+
+describe("several databases in one Drive", () => {
+  const second: LandPack = { ...pack, database: "demo-check", title: "Demo check", preparedOn: "2099-01-01" };
+  it("keeps each one apart and brings both to a new device", async () => {
+    const { drive } = fakeDrive();
+    const first = device(pack), check = device(second);
+    first.add("p1"); check.add("p2");
+    await syncOnce(partOfDrive(drive), first.shelf);
+    await syncOnce(partOfDrive(drive, "demo-check"), check.shelf);
+    expect(await syncOnce(partOfDrive(drive), first.shelf)).toEqual({ pack: false, papers: false, again: false, sent: 0 });
+    expect(first.read()).toEqual(pack);
+    expect(basesIn(await drive.list())).toEqual(["demo-check"]);
+    const newFirst = device(), newCheck = device();
+    await syncOnce(partOfDrive(drive), newFirst.shelf);
+    await syncOnce(partOfDrive(drive, "demo-check", await drive.list()), newCheck.shelf);
+    expect(newFirst.read().title).toBe(pack.title); expect([...newFirst.state.entries.keys()]).toEqual(["p1"]);
+    expect(newCheck.read().title).toBe("Demo check"); expect([...newCheck.state.entries.keys()]).toEqual(["p2"]);
+    expect(await (await fetchPaper(partOfDrive(drive, "demo-check"), "p2"))!.text()).toBe("body of p2");
+    expect(await fetchPaper(partOfDrive(drive), "p2")).toBeUndefined();
+  });
+  it("gives the later ones roles that the first version of the app does not ask for", async () => {
+    const { drive, role } = fakeDrive();
+    await syncOnce(partOfDrive(drive, "demo-check"), device(second).shelf);
+    expect(role("land")).toHaveLength(0);
+    expect(role("base-land").map((file) => file.name)).toEqual(["demo-check.landpack.json"]);
+  });
+});
+
+describe("where a fact came from", () => {
+  const web = { id: "site", title: "Demo map site", kind: "Web page", reading: "read" as const, files: [], partOf: "khatiyan", web: { address: "https://example.com/", openedOn: "2026-01-02", took: "One plot number." } };
+  const read = (change: Partial<LandPack>) => readLandPack(JSON.stringify({ ...pack, sources: [...pack.sources, web], ...change }));
+  it("accepts steps, web pages and checks that name a listed source", () => {
+    const item = pack.highlights[0];
+    expect(read({ database: "demo-check", method: [{ title: "Numbers", did: "Read.", result: "Three.", sourceIds: ["site"] }], highlights: [{ ...item, items: [{ ...item.items[0], checks: [{ step: "Area", found: "Same.", result: "agrees", sourceIds: ["site"] }] }] }] }).ok).toBe(true);
+  });
+  it("refuses a step, a check or a page that names an unknown source", () => {
+    const item = pack.highlights[0];
+    expect(read({ method: [{ title: "Numbers", did: "Read.", result: "Three.", sourceIds: ["nowhere"] }] }).ok).toBe(false);
+    expect(read({ highlights: [{ ...item, items: [{ ...item.items[0], checks: [{ step: "Area", found: "Same.", result: "agrees", sourceIds: ["nowhere"] }] }] }] }).ok).toBe(false);
+    expect(read({ sources: [...pack.sources, { ...web, partOf: "nowhere" }] }).ok).toBe(false);
+    expect(read({ database: "Not a name" }).ok).toBe(false);
   });
 });
 

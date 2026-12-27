@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import type { LandPack, LandSource, Position } from "@/land/pack";
 import { bundleDocuments, formatSize, sortFiles, sourcesForParcel, typeOf, type AddResult, type LandDocument, type NewDocument } from "@/land/documents";
-import { loadDocumentFile, loadDocuments, removeDocument, storeDocument, updateDocument } from "@/land/storage";
+import type { LandStore } from "@/land/storage";
 import { localMinute, plotAt, readPhotoDetails } from "@/land/photos";
 import type { LandCopy } from "@/land/copy";
 import { pdfText, PaperViewer } from "@/components/land/paper-viewer";
@@ -19,6 +19,7 @@ type Papers = {
   change: (item: LandDocument) => void;
   remove: (item: LandDocument) => void;
   bundle: () => Promise<void>;
+  load: (id: string) => Promise<Blob | undefined>;
 };
 const PapersContext = createContext<Papers | null>(null);
 export const usePapers = () => useContext(PapersContext)!;
@@ -52,7 +53,7 @@ const standing = () => new Promise<GeolocationCoordinates | undefined>((resolve)
 });
 
 /** Holds the papers kept on this device. For the invented example they last only until the page is closed. */
-export function PapersProvider({ pack, today, t, incoming, revision, onChanged, fetchMissing, children }: { pack: LandPack; today: string; t: LandCopy; incoming: File | null; /** Goes up when a sync has changed the stored papers. */ revision: number; onChanged: () => void; fetchMissing: (id: string) => Promise<Blob | undefined>; children: ReactNode }) {
+export function PapersProvider({ pack, store, today, t, incoming, revision, onChanged, fetchMissing, children }: { pack: LandPack; store: LandStore; today: string; t: LandCopy; incoming: File | null; /** Goes up when a sync has changed the stored papers. */ revision: number; onChanged: () => void; fetchMissing: (id: string) => Promise<Blob | undefined>; children: ReactNode }) {
   const [documents, setDocuments] = useState<LandDocument[]>([]);
   const [ready, setReady] = useState(pack.invented);
   const [busy, setBusy] = useState("");
@@ -63,14 +64,14 @@ export function PapersProvider({ pack, today, t, incoming, revision, onChanged, 
   useEffect(() => {
     if (pack.invented) return;
     let current = true;
-    loadDocuments().then((stored) => { if (current) setDocuments(stored); }).catch(() => undefined).finally(() => { if (current) setReady(true); });
+    store.loadDocuments().then((stored) => { if (current) setDocuments(stored); }).catch(() => undefined).finally(() => { if (current) setReady(true); });
     return () => { current = false; };
-  }, [pack.invented, revision]);
+  }, [pack.invented, revision, store]);
 
-  const load = useCallback(async (id: string) => (pack.invented ? loose.current.get(id) : (await loadDocumentFile(id)) ?? fetchMissing(id)), [pack.invented, fetchMissing]);
+  const load = useCallback(async (id: string) => (pack.invented ? loose.current.get(id) : (await store.loadDocumentFile(id)) ?? fetchMissing(id)), [pack.invented, fetchMissing, store]);
 
   const value = useMemo<Papers>(() => {
-    const keep = async (item: NewDocument) => { if (pack.invented) loose.current.set(item.entry.id, item.file); else { await storeDocument(item); onChanged(); } };
+    const keep = async (item: NewDocument) => { if (pack.invented) loose.current.set(item.entry.id, item.file); else { await store.storeDocument(item); onChanged(); } };
     const summary = (result: AddResult, saved: number) => [
       `${t.papersAdded}: ${saved}.`,
       ...(result.already ? [`${t.papersAlready}: ${result.already}.`] : []),
@@ -79,7 +80,7 @@ export function PapersProvider({ pack, today, t, incoming, revision, onChanged, 
       ...(result.failed.length ? [`${t.papersFailed}: ${result.failed.join(", ")}`] : []),
     ];
     return {
-      documents, busy, report,
+      documents, busy, report, load,
       add: async (files, parcelId) => {
         if (!files.length) return;
         setReport([]);
@@ -133,7 +134,7 @@ export function PapersProvider({ pack, today, t, incoming, revision, onChanged, 
             const position: Position = [coords.longitude, coords.latitude];
             const guess = parcelId ?? (coords.accuracy <= 30 ? plotAt(pack, position) : undefined);
             const located: LandDocument = { ...entry, changedAt: Date.now(), parcelIds: guess ? [guess] : [], photo: { ...entry.photo, position, placedBy: "phone", accuracy: coords.accuracy } };
-            if (!pack.invented) { await updateDocument(located); onChanged(); }
+            if (!pack.invented) { await store.updateDocument(located); onChanged(); }
             held = held.map((item) => (item.id === entry.id ? located : item));
             setDocuments(held);
             placed.add(entry.id);
@@ -149,40 +150,52 @@ export function PapersProvider({ pack, today, t, incoming, revision, onChanged, 
       change: (edited) => {
         const item = { ...edited, changedAt: Date.now() };
         const save = () => setDocuments((old) => old.map((other) => (other.id === item.id ? item : other)));
-        if (pack.invented) save(); else updateDocument(item).then(() => { save(); onChanged(); }).catch(() => setReport([t.papersFull]));
+        if (pack.invented) save(); else store.updateDocument(item).then(() => { save(); onChanged(); }).catch(() => setReport([t.papersFull]));
       },
       remove: (item) => {
         if (!window.confirm(t.paperDeleteAsk)) return;
         const drop = () => { setDocuments((old) => old.filter((other) => other.id !== item.id)); setViewing(null); };
-        if (pack.invented) { loose.current.delete(item.id); drop(); } else removeDocument(item.id).then(() => { drop(); onChanged(); }).catch(() => undefined);
+        if (pack.invented) { loose.current.delete(item.id); drop(); } else store.removeDocument(item.id).then(() => { drop(); onChanged(); }).catch(() => undefined);
       },
       bundle: async () => {
         setBusy(t.papersPacking);
-        try { saveBlob(`my-land-${today}.zip`, await bundleDocuments(documents, load, pack)); } catch { setReport([t.papersPackFailed]); }
+        try { saveBlob(`${pack.database ?? "my-land"}-${today}.zip`, await bundleDocuments(documents, load, pack)); } catch { setReport([t.papersPackFailed]); }
         setBusy("");
       },
     };
-  }, [documents, busy, report, pack, today, t, load, onChanged]);
+  }, [documents, busy, report, pack, today, t, load, onChanged, store]);
 
   // A ZIP opened as the land file can carry papers too.
   const taken = useRef<File | null>(null);
   useEffect(() => { if (ready && incoming && taken.current !== incoming) { taken.current = incoming; void value.add([incoming]); } }, [ready, incoming, value]);
 
+  // A single page can lead to the whole document it was taken from.
+  const wholeId = viewing && pack.sources.find((source) => viewing.item.sourceIds.includes(source.id))?.partOf;
+  const wholeSource = wholeId && pack.sources.find((source) => source.id === wholeId);
+  const whole = wholeSource ? keptFor(documents, wholeSource)[0] : undefined;
   return (
     <PapersContext.Provider value={value}>
       {children}
-      {viewing && <PaperViewer key={viewing.item.id} {...viewing} t={t} onClose={() => setViewing(null)} />}
+      {viewing && <PaperViewer key={viewing.item.id} {...viewing} t={t} onWhole={whole ? () => value.open(whole, wholeSource ? wholeSource.url ?? wholeSource.web?.address : undefined) : undefined} onClose={() => setViewing((now) => (now === viewing ? null : now))} />}
     </PapersContext.Provider>
   );
+}
+
+/** The copies kept here for a paper, in the order in which the land file names them. */
+export function keptFor(documents: LandDocument[], source: LandSource): LandDocument[] {
+  const place = (item: LandDocument) => { const at = source.files.findIndex((file) => file.name === item.name); return at < 0 ? source.files.length : at; };
+  return documents.filter((item) => item.sourceIds.includes(source.id)).sort((a, b) => place(a) - place(b));
 }
 
 /** One paper: opens the copy kept here, or the link when there is no copy. */
 export function PaperLink({ source, t }: { source: LandSource; t: LandCopy }) {
   const { documents, open } = usePapers();
-  const kept = documents.filter((item) => item.sourceIds.includes(source.id));
-  if (kept.length === 1) return <button type="button" className="land-paper" title={t.openPaper} onClick={() => open(kept[0], source.url)}>{source.title}</button>;
-  if (kept.length) return <span>{source.title} {kept.map((item, index) => <button key={item.id} type="button" className="land-paper" title={item.name} aria-label={`${source.title}, ${item.name}`} onClick={() => open(item, source.url)}>{index + 1}</button>)}</span>;
-  return source.url ? <a href={source.url} target="_blank" rel="noreferrer" title={t.openPaper}>{source.title}</a> : <span>{source.title}</span>;
+  const kept = keptFor(documents, source);
+  const link = source.url ?? source.web?.address;
+  if (kept.length === 1) return <button type="button" className="land-paper" title={t.openPaper} onClick={() => open(kept[0], link)}>{source.title}</button>;
+  // Several copies: the title opens the first, and each of the others gets its own numbered link.
+  if (kept.length) return <span>{kept.map((item, index) => <Fragment key={item.id}>{index > 0 && " "}<button type="button" className="land-paper" title={item.name} aria-label={`${source.title}, ${item.name}`} onClick={() => open(item, link)}>{index ? `(${index + 1})` : source.title}</button></Fragment>)}</span>;
+  return link ? <a href={link} target="_blank" rel="noreferrer" title={t.openPaper}>{source.title}</a> : <span>{source.title}</span>;
 }
 
 const accept = "application/pdf,image/*,.zip,application/zip,.docx,.xlsx";

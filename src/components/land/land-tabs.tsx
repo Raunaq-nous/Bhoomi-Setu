@@ -100,13 +100,20 @@ export function HistoryTab({ pack, t, onParcel }: Common) {
   );
 }
 
+function Pages({ pack, id, t }: { pack: LandPack; id: string; t: LandCopy }) {
+  const pages = pack.sources.filter((source) => source.partOf === id);
+  if (!pages.length) return null;
+  return <details><summary>{t.partPages} ({pages.length})</summary><ul className="land-papers">{pages.map((source) => <li key={source.id}><PaperLink source={source} t={t} /></li>)}</ul></details>;
+}
+
 export function PapersTab({ pack, t }: Common) {
   return (
     <div className="tile land-card"><PapersPanel pack={pack} t={t} /><p className="land-lead">{t.papersIntro}</p>
       {(["read", "partly-read", "not-read", "duplicate", "unusable"] as const).map((reading) => {
-        const sources = pack.sources.filter((source) => source.reading === reading);
+        // Single pages are listed under the document they were taken from.
+        const sources = pack.sources.filter((source) => source.reading === reading && !source.partOf);
         if (!sources.length) return null;
-        return <details key={reading} open={reading !== "duplicate"}><summary>{t.reading[reading]} ({sources.length})</summary><ul className="land-papers">{sources.map((source) => <li key={source.id}><PaperLink source={source} t={t} /><small>{[source.kind, source.date, source.note].filter(Boolean).join(" · ")}</small></li>)}</ul></details>;
+        return <details key={reading} open={reading !== "duplicate"}><summary>{t.reading[reading]} ({sources.length})</summary><ul className="land-papers">{sources.map((source) => <li key={source.id}><PaperLink source={source} t={t} /><small>{[source.kind, source.date, source.note].filter(Boolean).join(" · ")}</small><Pages pack={pack} id={source.id} t={t} /></li>)}</ul></details>;
       })}
     </div>
   );
